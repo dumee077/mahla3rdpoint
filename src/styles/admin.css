@@ -1,0 +1,72 @@
+/* Bookings admin dashboard. */
+.admin{min-height:100vh;background:var(--paper)}
+.admin-header{display:flex;align-items:center;gap:18px;padding:14px clamp(16px,4vw,40px);background:#fffc;border-bottom:1px solid var(--line);position:sticky;top:0;z-index:5;backdrop-filter:blur(8px)}
+.admin-header .brand-logo{height:26px;width:auto;display:block}
+.admin-header .eyebrow{margin:0 auto 0 0;font-size:11px;letter-spacing:.14em;color:var(--muted)}
+.admin-main{max-width:1040px;margin:0 auto;padding:clamp(20px,4vw,40px) clamp(16px,4vw,40px) 80px}
+.admin h1,.admin h2{font-family:var(--serif);font-weight:450}
+.admin h1{font-size:38px;margin-bottom:10px}.admin h2{font-size:27px;margin-bottom:6px}
+.admin-card{background:#fff;border:1px solid #e6e1ea;border-radius:16px;padding:clamp(18px,3vw,28px)}
+.admin-card>p{color:var(--muted);font-size:14px;margin-bottom:18px}
+.admin label:not(.checkbox-label){display:flex;flex-direction:column;gap:7px;font-size:13px;margin-bottom:16px}
+.admin label small{color:var(--muted);font-size:12px}
+.admin input:not([type=checkbox]),.admin select,.admin textarea{width:100%;min-height:44px;background:#f7f3f9;border:1px solid #e0d7e6;border-radius:10px;padding:10px 12px;font-size:16px;color:var(--ink)}
+.admin input[type=checkbox]{width:18px;height:18px;accent-color:#6f5886}
+.admin input:focus-visible,.admin select:focus-visible,.admin textarea:focus-visible{outline:2px solid #9a83af;outline-offset:2px}
+.admin-button{min-height:44px;padding:10px 20px;border-radius:999px;background:var(--ink);color:#fff;font-size:14px;border:1px solid var(--ink)}
+.admin-button.quiet{background:none;color:var(--ink);border-color:#cfc6d6}
+.admin-button.danger{background:none;color:#9b231c;border-color:#e3bcb8;margin-inline-start:auto}
+.admin-button:disabled{opacity:.5}
+.admin-login{max-width:420px;margin:8vh auto 0}
+.admin-tabs{display:flex;gap:6px;border-bottom:1px solid var(--line);margin-bottom:24px}
+.admin-tabs button{min-height:44px;padding:10px 18px;font-size:15px;border-bottom:2px solid transparent;margin-bottom:-1px;color:var(--muted)}
+.admin-tabs button.selected{border-color:var(--ink);color:var(--ink)}
+.admin-stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-bottom:22px}
+.admin-stats div{background:#fff;border:1px solid #e6e1ea;border-radius:16px;padding:16px 18px;display:flex;flex-direction:column;gap:2px}
+.admin-stats strong{font-family:var(--serif);font-size:36px;font-weight:450;line-height:1.1;font-variant-numeric:tabular-nums}
+.admin-stats span{font-size:12px;color:var(--muted)}
+.admin-filters{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:18px}
+.admin-filters button{min-height:38px;padding:6px 15px;border:1px solid #d8cde2;border-radius:999px;font-size:13px;text-transform:capitalize;background:#fff}
+.admin-filters button.selected{background:var(--ink);border-color:var(--ink);color:#fff}
+.admin-filters .refresh{margin-inline-start:auto;background:none;border-color:transparent;text-decoration:underline;text-underline-offset:4px}
+.admin-empty{padding:40px 0;color:var(--muted);text-align:center}
+.admin-list{display:grid;gap:10px}
+.booking-row{padding:0}
+.booking-row.open{border-color:#9880b0}
+.booking-row-head{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr) auto;align-items:center;gap:16px;width:100%;padding:16px 20px;text-align:start;border-radius:16px}
+.booking-row-head>span:not(.status){display:flex;flex-direction:column;min-width:0}
+.booking-row-head strong{font-weight:550;font-size:15px;overflow-wrap:anywhere}
+.booking-row-head small{font-size:13px;color:var(--muted);overflow-wrap:anywhere}
+.status{font-size:11px;letter-spacing:.08em;text-transform:uppercase;padding:5px 11px;border-radius:999px;white-space:nowrap;font-weight:600}
+.status-pending{background:#fbeccb;color:#6b4a00}.status-confirmed{background:#d9efdf;color:#17502b}.status-cancelled{background:#ecebe8;color:#5b5c57}.status-completed{background:#e4dcf0;color:#49346a}
+.booking-row-body{border-top:1px solid #e6e1ea;padding:18px 20px 20px}
+.booking-row-body dl{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px 24px;margin:0 0 18px}
+.booking-row-body dl .wide{grid-column:1/-1}
+.booking-row-body dt{font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);margin-bottom:2px}
+.booking-row-body dd{margin:0;font-size:15px;overflow-wrap:anywhere;white-space:pre-wrap}
+.booking-row-body a{text-decoration:underline;text-underline-offset:3px}
+.row-actions{display:flex;flex-wrap:wrap;gap:10px;margin-top:18px;padding-top:18px;border-top:1px solid #e6e1ea}
+.admin .form-note{color:var(--muted);font-size:13px}
+.admin-settings{display:grid;gap:16px}
+.week{border-top:1px solid #e6e1ea}
+.week-row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding-block:8px;border-bottom:1px solid #e6e1ea;min-height:62px}
+.week-row .checkbox-label{min-width:130px;align-items:center;font-size:15px;margin:0}
+.week-row .checkbox-label input{margin:0}
+.hours{display:flex;align-items:center;gap:8px;font-size:14px;color:var(--muted)}
+.hours input{width:auto!important}
+.grid-2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px 20px}
+.block-add{display:flex;align-items:flex-end;gap:12px;flex-wrap:wrap}
+.block-add label{margin-bottom:0!important;flex:1;min-width:180px}
+.blocked{margin-top:16px;border-top:1px solid #e6e1ea}
+.blocked li{display:flex;justify-content:space-between;align-items:center;gap:12px;padding-block:6px;border-bottom:1px solid #e6e1ea;font-size:15px}
+.blocked button{min-height:44px;padding-inline:8px;font-size:13px;text-decoration:underline;text-underline-offset:4px}
+.admin-save{position:sticky;bottom:0;display:flex;align-items:center;justify-content:flex-end;gap:16px;flex-wrap:wrap;padding:14px 0;background:linear-gradient(transparent,var(--paper) 30%)}
+.admin-save p{margin:0}.saved{color:#17502b;font-size:14px}
+@media(max-width:760px){
+  .admin-header .eyebrow{display:none}.admin-header a{margin-inline-end:auto}
+  .admin-stats{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .booking-row-head{grid-template-columns:1fr auto;padding:14px 16px}.booking-row-head .row-who{grid-column:1/-1;grid-row:2}
+  .booking-row-body{padding:16px}.booking-row-body dl,.grid-2{grid-template-columns:1fr}
+  .week-row{flex-wrap:wrap}.admin-button.danger{margin-inline-start:0}
+  .admin-save .admin-button{width:100%}
+}

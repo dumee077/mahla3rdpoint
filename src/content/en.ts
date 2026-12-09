@@ -76,11 +76,16 @@ export const en = {
     emailLabel: 'EMAIL', telegram: 'TELEGRAM', instagram: 'INSTAGRAM', direct: 'A direct line', required: 'All fields are required.',
   },
   booking: {
-    label: 'YOUR NEXT CHAPTER', title: 'Begin with\nwhat matters.', body: 'Choose the pathway that speaks to where you are now. Continue to Mahla’s booking service for current availability and pricing.',
-    choose: '01 / CHOOSE YOUR PATHWAY', next: '02 / CONTINUE TO BOOKING', selected: 'YOUR SELECTED PATHWAY',
-    continue: 'Continue to live booking', note: 'You’ll continue on mahla3rdpoint.com. Confirm the service, time, timezone and price there before completing a booking.',
+    label: 'YOUR NEXT CHAPTER', title: 'Begin with\nwhat matters.', body: 'Choose the session that speaks to where you are now, then pick a time that suits you. Mahla confirms every request personally.',
+    choose: '01 / CHOOSE YOUR SESSION', pickTime: '02 / CHOOSE A TIME', details: '03 / YOUR DETAILS',
+    minutes: 'MIN SESSION', loading: 'Loading available times...', unavailable: 'Online booking is unavailable right now. Please contact Mahla directly.',
+    noSlots: 'There are no open times at the moment. Please contact Mahla directly.', noSlotsDay: 'Choose a highlighted date to see open times.',
+    previous: 'Previous month', nextMonth: 'Next month', timesFor: 'Open times on',
+    timezone: 'Times are shown in your timezone', name: 'Full name', email: 'Email', phone: 'Phone or Telegram (optional)', notes: 'What would you like to explore? (optional)',
+    consent: 'I agree that my details are stored to arrange this session.', submit: 'Request this time', busy: 'Sending...', change: 'Change',
+    note: 'No payment is taken here. Your time is held while Mahla reviews the request, and pricing is confirmed with you directly.',
+    successTitle: 'Your request\nis with Mahla.', successBody: 'Your time is being held. Mahla will be in touch by email to confirm the session and share the details.', reference: 'Reference', another: 'Book another session',
     help: 'Not sure where to begin?', helpBody: 'Tell Mahla a little about what you are navigating.', helpCta: 'Start a conversation',
-    timezone: 'Your timezone', timezoneNote: 'Verify the appointment timezone in the live booking service.', handoff: 'Your selection is a guide; you will confirm it again in the booking service.',
   },
   academy: {
     label: 'THE ACADEMY', title: 'A language\nworth learning.', body: 'Structured learning exploring astrology, sovereignty, identity and the Third Point method.',
@@ -102,9 +107,10 @@ export const en = {
   legal: {
     privacyTitle: 'A considered approach\nto your privacy.', termsTitle: 'Clarity, before\nwe begin.', label: 'INFORMATION',
     privacy: [
-      { title: 'This website', body: 'The public redesign does not include advertising trackers, an account database or an automatic contact submission service. Choosing a language may save that preference in your browser.' },
+      { title: 'This website', body: 'This website does not use advertising trackers. Choosing a language may save that preference in your browser.' },
       { title: 'Contacting Mahla', body: 'The contact form prepares an email in your own mail app. The website does not store or send that message. Your email provider handles the message when you choose to send it.' },
-      { title: 'Bookings and your account', body: 'Booking, classes and account links lead to the existing MAHLA service. Review the information and policies shown there before sharing personal details or completing a transaction.' },
+      { title: 'Booking requests', body: 'When you request a session, the name, email, optional phone number, notes, chosen time and timezone you enter are stored securely so Mahla can arrange and confirm the session. They are used only for that purpose and are not shared or used for marketing. No payment details are collected on this website. Ask Mahla at any time to correct or delete your booking details.' },
+      { title: 'Classes and your account', body: 'Classes and account links lead to the existing MAHLA service. Review the information and policies shown there before sharing personal details or completing a transaction.' },
       { title: 'Questions', body: 'For privacy questions, contact Mahla using the email address on the contact page.' },
     ],
     terms: [

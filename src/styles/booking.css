@@ -1,0 +1,38 @@
+/* Booking engine on the public booking page. */
+.booking-engine{align-items:start}
+.booking-status{padding:28px 0;color:var(--muted)}
+.booking-calendar{margin-top:26px;background:#fff9;border:1px solid #fff;border-radius:18px;padding:16px}
+.calendar-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:10px}
+.calendar-head strong{font-family:var(--serif);font-size:22px;font-weight:450}
+.calendar-head button{width:44px;height:44px;border-radius:50%;font-size:24px;line-height:1}
+.calendar-head button:disabled{opacity:.25}
+.calendar-head button:enabled:hover{background:#e9e0f1}
+.calendar-grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px;text-align:center}
+.calendar-weekday{font-size:10px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);padding-block:6px}
+.calendar-grid button{aspect-ratio:1;min-height:40px;border-radius:50%;font-size:15px;font-variant-numeric:tabular-nums;background:#e9e0f1;color:var(--ink);transition:background var(--fast)}
+.calendar-grid button:disabled{background:none;color:#b9b7b0}
+.calendar-grid button:enabled:hover{background:#d9cbe6}
+.calendar-grid button.selected,.time-grid button.selected{background:var(--ink);color:#fff}
+.booking-times{margin-top:22px}
+.booking-times .eyebrow{margin-bottom:12px}
+.time-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:8px}
+.time-grid button{min-height:46px;border:1px solid #d8cde2;border-radius:12px;background:#fff9;font-size:15px;font-variant-numeric:tabular-nums}
+.time-grid button:hover{border-color:#9880b0}
+.booking-form{border-top:1px solid var(--line);margin-top:26px;padding-top:24px}
+.booking-form>.eyebrow{margin-bottom:14px}
+.booking-chosen{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:4px 16px;font-family:var(--serif);font-size:21px;margin-bottom:18px}
+.booking-chosen .text-button{font-family:var(--sans)}
+.booking-form label:not(.checkbox-label){display:flex;flex-direction:column;gap:8px;font-size:13px;margin-bottom:18px}
+.booking-form input:not([type=checkbox]),.booking-form textarea{width:100%;background:#fff;border:1px solid #e0d7e6;border-radius:10px;padding:12px;font-size:16px}
+.booking-form input:focus,.booking-form textarea:focus{outline:2px solid #9a83af;outline-offset:2px}
+.booking-form input[type=checkbox]{accent-color:#8b739d;width:18px;height:18px;flex-shrink:0}
+.booking-form .action{margin-top:12px}
+.booking-form .action:disabled{opacity:.6}
+.booking-hp{position:absolute!important;left:-9999px;width:1px;height:1px;overflow:hidden}
+.booking-done{max-width:760px;background:linear-gradient(135deg,#ede5f4,#eee9e2);border:1px solid #fff;border-radius:24px;padding:clamp(26px,5vw,56px)}
+.booking-done h2{font-family:var(--serif);font-size:clamp(36px,5vw,56px);margin-block:22px 18px}
+.booking-done dl{margin:28px 0 14px;border-top:1px solid var(--line)}
+.booking-done dl div{display:flex;flex-wrap:wrap;justify-content:space-between;gap:4px 20px;padding-block:14px;border-bottom:1px solid var(--line)}
+.booking-done dt{font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:var(--muted)}
+.booking-done dd{margin:0;font-family:var(--serif);font-size:20px}
+@media(max-width:760px){.booking-calendar{padding:10px}.calendar-grid{gap:2px}.calendar-grid button{min-height:0}.booking-chosen{font-size:19px}}

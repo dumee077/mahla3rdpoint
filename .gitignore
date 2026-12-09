@@ -6,3 +6,4 @@ public/
 *.tsbuildinfo
 *.log
 .wrangler/
+.dev.vars

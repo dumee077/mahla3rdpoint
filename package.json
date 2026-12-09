@@ -13,7 +13,8 @@
     "clean": "gatsby clean",
     "typecheck": "tsc --noEmit",
     "test": "node --experimental-strip-types --test tests/*.test.ts",
-    "deploy": "npm run build && wrangler pages deploy public --project-name=mahla3rdpoint --branch=main"
+    "deploy": "npm run build && wrangler pages deploy --branch=main",
+    "preview": "npm run build && wrangler pages dev public"
   },
   "dependencies": {
     "@fontsource-variable/instrument-sans": "^5.3.1",

@@ -1,0 +1,169 @@
+import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
+import { BrandLogo } from '@/components/brand-logo';
+import '../../styles/globals.css';
+import '../../styles/aura.css';
+import '../../styles/admin.css';
+
+type Status = 'pending' | 'confirmed' | 'cancelled' | 'completed';
+interface Booking { id: string; ref: string; service: string; start: number; minutes: number; status: Status; name: string; email: string; phone: string; timezone: string; created: number; notes?: string; adminNote?: string }
+interface DayHours { on: boolean; start: string; end: string }
+interface Settings { timezone: string; slotStep: number; minNoticeHours: number; maxDaysAhead: number; bufferMinutes: number; durations: Record<string, number>; week: DayHours[]; blocked: string[] }
+
+const serviceNames: Record<string, string> = { 'strategic-deep-dive': 'Strategic Deep Dive', 'matrix-audit': 'Matrix Audit', 'sovereign-flow': 'Sovereign Flow', 'natal-map': 'The Natal Map' };
+const dayNames = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+const filters = ['upcoming', 'pending', 'confirmed', 'past', 'cancelled', 'all'] as const;
+type Filter = typeof filters[number];
+
+class Unauthorised extends Error {}
+async function api<T>(path: string, init?: RequestInit): Promise<T> {
+  const response = await fetch(`/api/admin/${path}`, { credentials: 'same-origin', ...init, headers: init?.body ? { 'Content-Type': 'application/json' } : undefined });
+  const data = await response.json().catch(() => ({}));
+  if (response.status === 401 && path !== 'login') throw new Unauthorised();
+  if (!response.ok) throw new Error((data as { error?: string }).error || 'Request failed.');
+  return data as T;
+}
+const when = (ms: number, timeZone?: string) => new Date(ms).toLocaleString([], { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit', timeZone });
+
+export default function Admin() {
+  const [auth, setAuth] = useState<'checking' | 'out' | 'in'>('checking');
+  const [tab, setTab] = useState<'bookings' | 'availability'>('bookings');
+  useEffect(() => { api('me').then(() => setAuth('in')).catch(() => setAuth('out')); }, []);
+  const signOut = useCallback(() => { api('logout', { method: 'POST' }).catch(() => {}).finally(() => setAuth('out')); }, []);
+  const expired = useCallback((error: unknown) => { if (error instanceof Unauthorised) { setAuth('out'); return true; } return false; }, []);
+
+  return <div className="admin">
+    <header className="admin-header"><a href="/en/" aria-label="Back to website"><BrandLogo/></a><span className="eyebrow">BOOKINGS ADMIN</span>{auth === 'in' && <button type="button" className="admin-button quiet" onClick={signOut}>Sign out</button>}</header>
+    <main className="admin-main">
+      {auth === 'checking' && <p role="status">Loading...</p>}
+      {auth === 'out' && <Login onDone={() => setAuth('in')}/>}
+      {auth === 'in' && <>
+        <nav className="admin-tabs" aria-label="Sections">{(['bookings', 'availability'] as const).map(name => <button type="button" key={name} className={tab === name ? 'selected' : ''} aria-current={tab === name ? 'page' : undefined} onClick={() => setTab(name)}>{name === 'bookings' ? 'Bookings' : 'Availability'}</button>)}</nav>
+        {tab === 'bookings' ? <Bookings expired={expired}/> : <Availability expired={expired}/>}
+      </>}
+    </main>
+  </div>;
+}
+export function Head() { return <><html lang="en"/><title>Bookings admin | MAHLA</title><meta name="robots" content="noindex, nofollow"/></>; }
+
+function Login({ onDone }: { onDone: () => void }) {
+  const [error, setError] = useState(''); const [busy, setBusy] = useState(false);
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault(); setBusy(true); setError('');
+    try { await api('login', { method: 'POST', body: JSON.stringify({ password: new FormData(event.currentTarget).get('password') }) }); onDone(); }
+    catch (e) { setError(e instanceof Error ? e.message : 'Sign in failed.'); } finally { setBusy(false); }
+  }
+  return <form className="admin-card admin-login" onSubmit={submit}><h1>Sign in</h1><p>Enter the admin password to manage bookings.</p><label>Password<input name="password" type="password" autoComplete="current-password" required autoFocus/></label>{error && <p role="alert" className="form-error">{error}</p>}<button className="admin-button" disabled={busy}>{busy ? 'Signing in...' : 'Sign in'}</button></form>;
+}
+
+function Bookings({ expired }: { expired: (error: unknown) => boolean }) {
+  const [list, setList] = useState<Booking[] | null>(null);
+  const [filter, setFilter] = useState<Filter>('upcoming');
+  const [open, setOpen] = useState<Booking | null>(null);
+  const [error, setError] = useState(''); const [busy, setBusy] = useState(false);
+  const [now] = useState(() => Date.now());
+  const load = useCallback(() => api<{ bookings: Booking[] }>('bookings').then(data => setList(data.bookings)).catch(e => { if (!expired(e)) setError(e.message); }), [expired]);
+  useEffect(() => { load(); }, [load]);
+
+  const counts = useMemo(() => {
+    const all = list || []; const week = now + 7 * 86400000;
+    return { pending: all.filter(b => b.status === 'pending').length, upcoming: all.filter(b => b.status === 'confirmed' && b.start > now).length, week: all.filter(b => (b.status === 'confirmed' || b.status === 'pending') && b.start > now && b.start < week).length, total: all.length };
+  }, [list, now]);
+  const shown = useMemo(() => (list || []).filter(b => {
+    const live = b.status === 'pending' || b.status === 'confirmed';
+    if (filter === 'upcoming') return live && b.start + b.minutes * 60000 > now;
+    if (filter === 'past') return b.status === 'completed' || (live && b.start + b.minutes * 60000 <= now);
+    return filter === 'all' || b.status === filter;
+  }).sort((a, b) => (filter === 'past' || filter === 'cancelled' ? b.start - a.start : a.start - b.start)), [list, filter, now]);
+
+  async function expand(booking: Booking) {
+    if (open?.id === booking.id) { setOpen(null); return; }
+    setOpen(booking);
+    try { const data = await api<{ booking: Booking }>(`bookings/${booking.id}`); setOpen(current => (current?.id === booking.id ? data.booking : current)); } catch (e) { expired(e); }
+  }
+  async function change(booking: Booking, patch: { status?: Status; adminNote?: string }) {
+    setBusy(true); setError('');
+    try {
+      const data = await api<{ booking: Booking }>(`bookings/${booking.id}`, { method: 'PATCH', body: JSON.stringify(patch) });
+      setList(current => (current || []).map(item => (item.id === booking.id ? data.booking : item))); setOpen(data.booking);
+    } catch (e) { if (!expired(e)) setError(e instanceof Error ? e.message : 'Update failed.'); } finally { setBusy(false); }
+  }
+  async function remove(booking: Booking) {
+    if (!window.confirm(`Permanently delete the booking for ${booking.name}? This cannot be undone.`)) return;
+    setBusy(true);
+    try { await api(`bookings/${booking.id}`, { method: 'DELETE' }); setList(current => (current || []).filter(item => item.id !== booking.id)); setOpen(null); }
+    catch (e) { if (!expired(e)) setError(e instanceof Error ? e.message : 'Delete failed.'); } finally { setBusy(false); }
+  }
+
+  if (!list) return error ? <p role="alert" className="form-error">{error}</p> : <p role="status">Loading bookings...</p>;
+  return <>
+    <div className="admin-stats"><div><strong>{counts.pending}</strong><span>Awaiting confirmation</span></div><div><strong>{counts.upcoming}</strong><span>Confirmed upcoming</span></div><div><strong>{counts.week}</strong><span>Next 7 days</span></div><div><strong>{counts.total}</strong><span>All bookings</span></div></div>
+    <div className="admin-filters" role="group" aria-label="Filter bookings">{filters.map(name => <button type="button" key={name} className={filter === name ? 'selected' : ''} aria-pressed={filter === name} onClick={() => setFilter(name)}>{name}</button>)}<button type="button" className="refresh" onClick={() => load()}>Refresh</button></div>
+    {error && <p role="alert" className="form-error">{error}</p>}
+    {shown.length === 0 ? <p className="admin-empty">No bookings here yet.</p> : <ul className="admin-list">{shown.map(b => { const isOpen = open?.id === b.id; const full = isOpen ? open! : b; return <li key={b.id} className={`admin-card booking-row ${isOpen ? 'open' : ''}`}>
+      <button type="button" className="booking-row-head" aria-expanded={isOpen} onClick={() => expand(b)}>
+        <span className="row-when"><strong>{when(b.start)}</strong><small>{b.minutes} min · {serviceNames[b.service] || b.service}</small></span>
+        <span className="row-who"><strong>{b.name}</strong><small>{b.email}</small></span>
+        <span className={`status status-${b.status}`}>{b.status}</span>
+      </button>
+      {isOpen && <div className="booking-row-body">
+        <dl>
+          <div><dt>Reference</dt><dd>{full.ref}</dd></div>
+          <div><dt>Client's local time</dt><dd>{when(full.start, full.timezone)} ({full.timezone.replace(/_/g, ' ')})</dd></div>
+          <div><dt>Email</dt><dd><a href={`mailto:${full.email}?subject=${encodeURIComponent(`Your session with Mahla (${full.ref})`)}`}>{full.email}</a></dd></div>
+          {full.phone && <div><dt>Phone / Telegram</dt><dd>{full.phone}</dd></div>}
+          <div><dt>Requested</dt><dd>{when(full.created)}</dd></div>
+          <div className="wide"><dt>Client's notes</dt><dd>{full.notes === undefined ? 'Loading...' : full.notes || 'None'}</dd></div>
+        </dl>
+        <form onSubmit={event => { event.preventDefault(); change(full, { adminNote: String(new FormData(event.currentTarget).get('adminNote') || '') }); }}><label>Private note<textarea name="adminNote" rows={2} maxLength={1500} defaultValue={full.adminNote || ''} key={`${full.id}-${full.adminNote === undefined}`}/></label><button className="admin-button quiet" disabled={busy}>Save note</button></form>
+        <div className="row-actions">
+          {full.status !== 'confirmed' && <button type="button" className="admin-button" disabled={busy} onClick={() => change(full, { status: 'confirmed' })}>Confirm</button>}
+          {full.status === 'confirmed' && <button type="button" className="admin-button" disabled={busy} onClick={() => change(full, { status: 'completed' })}>Mark completed</button>}
+          {full.status !== 'cancelled' && <button type="button" className="admin-button quiet" disabled={busy} onClick={() => change(full, { status: 'cancelled' })}>Cancel booking</button>}
+          <button type="button" className="admin-button danger" disabled={busy} onClick={() => remove(full)}>Delete</button>
+        </div>
+        <p className="form-note">Confirming or cancelling does not email the client. Use the email link above to let them know.</p>
+      </div>}
+    </li>; })}</ul>}
+  </>;
+}
+
+function Availability({ expired }: { expired: (error: unknown) => boolean }) {
+  const [s, setS] = useState<Settings | null>(null);
+  const [message, setMessage] = useState(''); const [error, setError] = useState(''); const [busy, setBusy] = useState(false);
+  const [blockDate, setBlockDate] = useState('');
+  useEffect(() => { api<{ settings: Settings }>('settings').then(data => setS(data.settings)).catch(e => { if (!expired(e)) setError(e.message); }); }, [expired]);
+  const zones = useMemo(() => { try { return (Intl as unknown as { supportedValuesOf(key: string): string[] }).supportedValuesOf('timeZone'); } catch { return []; } }, []);
+  if (!s) return error ? <p role="alert" className="form-error">{error}</p> : <p role="status">Loading settings...</p>;
+  const set = (patch: Partial<Settings>) => { setS({ ...s, ...patch }); setMessage(''); };
+  const setDay = (i: number, patch: Partial<DayHours>) => set({ week: s.week.map((day, n) => (n === i ? { ...day, ...patch } : day)) });
+  const invalid = s.week.some(day => day.on && day.end <= day.start);
+  async function save(event: FormEvent) {
+    event.preventDefault(); setBusy(true); setError(''); setMessage('');
+    try { const data = await api<{ settings: Settings }>('settings', { method: 'PUT', body: JSON.stringify(s) }); setS(data.settings); setMessage('Saved. The booking page now shows these times.'); }
+    catch (e) { if (!expired(e)) setError(e instanceof Error ? e.message : 'Save failed.'); } finally { setBusy(false); }
+  }
+  const number = (label: string, key: 'minNoticeHours' | 'maxDaysAhead' | 'bufferMinutes', min: number, max: number, hint: string) => <label>{label}<input type="number" min={min} max={max} required value={s[key]} onChange={event => set({ [key]: Number(event.target.value) } as Partial<Settings>)}/><small>{hint}</small></label>;
+  return <form className="admin-settings" onSubmit={save}>
+    <section className="admin-card"><h2>Weekly hours</h2><p>Hours are in the timezone chosen below. Visitors see them converted to their own.</p>
+      <label>Timezone<select value={s.timezone} onChange={event => set({ timezone: event.target.value })}>{[...new Set(['UTC', s.timezone, ...zones])].map(zone => <option key={zone} value={zone}>{zone.replace(/_/g, ' ')}</option>)}</select></label>
+      <div className="week">{[1, 2, 3, 4, 5, 6, 0].map(i => { const day = s.week[i]; return <div className="week-row" key={i}><label className="checkbox-label"><input type="checkbox" checked={day.on} onChange={event => setDay(i, { on: event.target.checked })}/><span>{dayNames[i]}</span></label>{day.on ? <span className="hours"><input type="time" aria-label={`${dayNames[i]} opens`} value={day.start} required onChange={event => setDay(i, { start: event.target.value })}/><span aria-hidden="true">to</span><input type="time" aria-label={`${dayNames[i]} closes`} value={day.end} required onChange={event => setDay(i, { end: event.target.value })}/></span> : <span className="hours closed">Closed</span>}</div>; })}</div>
+      {invalid && <p role="alert" className="form-error">Closing time must be after opening time.</p>}
+    </section>
+    <section className="admin-card"><h2>Session lengths</h2><p>Minutes reserved for each kind of session.</p>
+      <div className="grid-2">{Object.keys(s.durations).map(slug => <label key={slug}>{serviceNames[slug] || slug}<input type="number" min={15} max={480} step={5} required value={s.durations[slug]} onChange={event => set({ durations: { ...s.durations, [slug]: Number(event.target.value) } })}/></label>)}</div>
+    </section>
+    <section className="admin-card"><h2>Booking rules</h2>
+      <div className="grid-2">
+        <label>Start times every<select value={s.slotStep} onChange={event => set({ slotStep: Number(event.target.value) })}>{[15, 30, 45, 60, 90, 120].map(n => <option key={n} value={n}>{n} minutes</option>)}</select><small>How often a session can begin.</small></label>
+        {number('Minimum notice (hours)', 'minNoticeHours', 0, 720, 'Earliest a visitor can book from now.')}
+        {number('Book ahead (days)', 'maxDaysAhead', 1, 180, 'How far into the future dates are offered.')}
+        {number('Gap between sessions (minutes)', 'bufferMinutes', 0, 240, 'Breathing room kept around each booking.')}
+      </div>
+    </section>
+    <section className="admin-card"><h2>Days off</h2><p>Dates with no availability, such as holidays.</p>
+      <div className="block-add"><label>Date<input type="date" value={blockDate} onChange={event => setBlockDate(event.target.value)}/></label><button type="button" className="admin-button quiet" disabled={!blockDate || s.blocked.includes(blockDate)} onClick={() => { set({ blocked: [...s.blocked, blockDate].sort() }); setBlockDate(''); }}>Add day off</button></div>
+      {s.blocked.length > 0 && <ul className="blocked">{s.blocked.map(date => <li key={date}><span>{new Date(`${date}T12:00:00`).toLocaleDateString([], { weekday: 'short', day: 'numeric', month: 'long', year: 'numeric' })}</span><button type="button" aria-label={`Remove ${date}`} onClick={() => set({ blocked: s.blocked.filter(item => item !== date) })}>Remove</button></li>)}</ul>}
+    </section>
+    <div className="admin-save">{error && <p role="alert" className="form-error">{error}</p>}{message && <p role="status" className="saved">{message}</p>}<button className="admin-button" disabled={busy || invalid}>{busy ? 'Saving...' : 'Save availability'}</button></div>
+  </form>;
+}

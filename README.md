@@ -10,6 +10,7 @@ Gatsby 5 marketing site for https://mahla3rdpoint.com, hosted on Cloudflare Page
 | `npm run build` | Static build into `public/` |
 | `npm run serve` | Serve the built site at http://localhost:9000 |
 | `npm run typecheck` / `npm test` | Type and content checks |
+| `npm run preview` | Build and run the site with the booking API locally at http://localhost:8788 |
 | `npm run deploy` | Build and upload to the `mahla3rdpoint` Pages project |
 
 `npm run deploy` needs `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` in the shell environment. Never commit them.
@@ -21,9 +22,26 @@ Gatsby 5 marketing site for https://mahla3rdpoint.com, hosted on Cloudflare Page
 - `src/templates/page.tsx` renders every route and its `<head>` through the Gatsby Head API.
 - `src/lib/seo.ts` titles, descriptions, canonical URLs and the list of routes.
 - `gatsby-node.ts` creates the pages and writes `sitemap.xml`, `robots.txt`, `_redirects` and `_headers`.
+- `functions/` booking API (Cloudflare Pages Functions). `functions/lib.ts` holds the slot and session logic.
+- `src/pages/admin/` bookings dashboard, served at `/admin/`.
 - `static/` images, video and the Open Graph image (`og-image.jpg`).
 - `src/images/icon.png` source for the favicon set and web manifest.
 
 ## Configuration
 
 See `.env.example`. `GATSBY_LEGACY_ORIGIN` is the existing booking and account application; booking, classes, chart and sign-in buttons hand off to it, so it must be a different origin from the marketing site.
+
+## Booking engine
+
+Visitors pick a session, date and time on `/en/booking/` and send a request. Each request holds its time as `pending` until it is confirmed, cancelled or deleted in the dashboard at `/admin/`. The dashboard also sets weekly hours, timezone, session lengths, notice period, gaps between sessions and days off.
+
+- Data lives in the Cloudflare KV namespace bound as `BOOKINGS` (see `wrangler.toml`).
+- The dashboard password and session signing key are Pages secrets. To change the password:
+
+```bash
+npx wrangler pages secret put ADMIN_PASSWORD --project-name=mahla3rdpoint
+```
+
+Then redeploy. Changing `SESSION_SECRET` the same way signs everyone out.
+- For local work, create `.dev.vars` with `ADMIN_PASSWORD` and `SESSION_SECRET`, then run `npm run preview`.
+- No emails are sent and no payment is taken. KV is eventually consistent, so two visitors requesting the same time within the same few seconds could both be accepted; both would show in the dashboard before anything is confirmed.

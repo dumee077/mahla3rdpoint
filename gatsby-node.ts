@@ -30,7 +30,7 @@ export const onPostBuild: GatsbyNode['onPostBuild'] = () => {
   ].join('\n'))) : [];
   out('sitemap.xml', `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">\n${urls.join('\n')}\n</urlset>\n`);
   out('robots.txt', indexable
-    ? `User-agent: *\nAllow: /\n\nSitemap: ${siteUrl}/sitemap.xml\n`
+    ? `User-agent: *\nAllow: /\nDisallow: /api/\n\nSitemap: ${siteUrl}/sitemap.xml\n`
     : 'User-agent: *\nDisallow: /\n');
   out('_redirects', [
     ...['contact', 'about', 'method', 'booking', 'birth-chart', 'work-with-mahla', 'academy', 'journal', 'privacy', 'terms', 'portal', 'sign-in'].map(p => `/${p} /en/${p}/ 301`),
@@ -43,6 +43,7 @@ export const onPostBuild: GatsbyNode['onPostBuild'] = () => {
     '/*', '  X-Content-Type-Options: nosniff', '  Referrer-Policy: strict-origin-when-cross-origin', '  X-Frame-Options: DENY', '  Permissions-Policy: camera=(), microphone=(), geolocation=()',
     '/media/*', '  Cache-Control: public, max-age=604800', '/art/*', '  Cache-Control: public, max-age=604800',
     '/*.js', '  Cache-Control: public, max-age=31536000, immutable', '/*.css', '  Cache-Control: public, max-age=31536000, immutable', '/static/*', '  Cache-Control: public, max-age=31536000, immutable',
+    '/admin/*', '  X-Robots-Tag: noindex', '  Cache-Control: no-store',
     '/sw.js', '  Cache-Control: public, max-age=0, must-revalidate', '/sitemap.xml', '  Content-Type: application/xml; charset=utf-8',
     // Preview deployments on *.pages.dev must not be indexed.
     'https://:project.pages.dev/*', '  X-Robots-Tag: noindex', 'https://:version.:project.pages.dev/*', '  X-Robots-Tag: noindex',

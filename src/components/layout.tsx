@@ -5,7 +5,7 @@ import { Footer } from './footer';
 import '../styles/globals.css';
 import '../styles/aura.css';
 import '../styles/review-polish.css';
-import '../styles/responsive.css';
+import '../styles/booking.css';
 
 export function Layout({ locale, children }: { locale: string; children: ReactNode }) {
   const d = getDictionary(locale);
