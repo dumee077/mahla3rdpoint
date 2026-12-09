@@ -131,7 +131,7 @@ async function bookingStatus({ request, env }: Context) {
   if (!/^[0-9a-f-]{36}$/.test(id)) return fail(404, 'Not found.');
   const booking = (await env.BOOKINGS.get(`booking:${id}`, 'json')) as Booking | null;
   if (!booking) return fail(404, 'Not found.');
-  return json({ id, ref: booking.ref, status: booking.status, service: serviceTitle(booking.service), start: booking.start, minutes: booking.minutes, price: booking.price || 0, paid: booking.paid || 0, hold: booking.hold || 0, payUrl: booking.status === 'unpaid' ? booking.payUrl : '' });
+  return json({ id, ref: booking.ref, status: booking.status, service: serviceTitle(booking.service), slug: booking.service, start: booking.start, minutes: booking.minutes, price: booking.price || 0, paid: booking.paid || 0, hold: booking.hold || 0, payUrl: booking.status === 'unpaid' ? booking.payUrl : '' });
 }
 async function dvWebhook({ request, env }: Context) {
   if (!env.DVNET_WEBHOOK_SECRET) return fail(503, 'Payments are not configured.');

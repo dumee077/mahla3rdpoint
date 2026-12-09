@@ -1,3 +1,9 @@
+import { services } from './services.ts';
+import { articles } from './articles.ts';
+
+export interface ServiceText { title: string; duration: string; description: string; detail: string; explores: string[]; fit: string }
+export interface ArticleText { title: string; category: string; excerpt: string; paragraphs: string[] }
+
 export const en = {
   brand: { name: 'MAHLA', line: 'THE THIRD POINT', disciplines: 'ASTROLOGY · STRATEGY · SOVEREIGNTY' },
   nav: [
@@ -125,5 +131,63 @@ export const en = {
       { title: 'Your choices', body: 'You remain responsible for your decisions. Take what is useful, ask questions and seek qualified support where needed.' },
     ],
   },
+  x: {
+    home: 'Home', signIn: 'Sign in', navLinks: ['The Path', 'Services', 'About', 'Journal'],
+    hero: { eyebrow: 'Astrology · Self-knowledge · Sovereignty', title: 'Rooted in yourself.', accent: 'Open to possibility.', body1: 'A living space for astrology, reflection and the Sovereignty Path.', body2: 'Find the patterns. Choose your direction.', cta: 'Explore the Sovereignty Path', book: 'Book a consultation', treeAlt: 'A golden olive tree rooted above a sea of clouds' },
+    stats: { aria: 'Mahla’s experience and community', years: 'Years of practice', clients: 'Clients', line: 'A personal connection. Wherever you are.', online: 'Online worldwide' },
+    intro: { eyebrow: 'A different way of seeing', title: 'Your map is not your fate.', accent: 'It is a language of possibility.' },
+    path: { eyebrow: 'The Third Point method', title: 'Come back to', accent: 'your own centre.', cta: 'Discover the Sovereignty Path' },
+    aura: { eyebrow: 'The art of becoming', word1: 'INNER', word2: 'ORBIT', small: 'SELF-KNOWLEDGE / CONSCIOUS CHOICE', label: 'The Sovereignty Path', title: 'A quieter mind.', title2: 'A clearer', accent: 'direction.' },
+    offer: { eyebrow: 'Private work with Mahla', title: 'Meet yourself', accent: 'where you are.', explore: 'Explore your pathway', all: 'All consultations & classes', artwork: 'animated artwork', visual: 'abstract visual' },
+    video: {
+      eyebrow: 'The voice of the Third Point', title: 'A little perspective.', accent: 'Whenever you need it.', channel: 'Visit Mahla on YouTube',
+      selected: 'SELECTED FROM MAHLA’S CHANNEL', intro: 'Astrology, lunar cycles and a different perspective. Videos in Persian, with English title summaries.',
+      play: 'Play', badge: 'فارسی · PERSIAN', watch: 'Watch on YouTube', all: 'Explore all videos', modal: 'MAHLA / THE VOICE OF THE THIRD POINT', close: 'Close', closeLabel: 'Close video',
+      items: [
+        { title: 'The message of the Leo solar eclipse', category: 'Eclipses' }, { title: 'Pluto in Aquarius: a 20-year chapter', category: 'Planetary cycles' },
+        { title: 'A way through fear: the Third Point', category: 'The Third Point' }, { title: 'Sagittarius full moon: speak your truth', category: 'Lunar cycles' },
+        { title: 'Sagittarius new moon: a new direction', category: 'Lunar cycles' }, { title: 'Aquarius: the 2026 horoscope', category: 'Zodiac' },
+      ],
+    },
+    teaser: { eyebrow: 'Your space', title: 'Your practice.', accent: 'One quiet place.', body: 'Return to your saved birth charts, consultations and classes. A space to gather what matters and continue your journey.', cta: 'Sign in to continue', preview: 'Preview your space', mini: 'MAHLA / YOUR SPACE', miniTitle: 'Make room for', miniAccent: 'your next chapter.', map: 'Your natal map', sessions: 'Your sessions', learning: 'Your learning' },
+    signin: { art: ['COME', 'HOME', 'TO YOU.'], artSmall: 'THE THIRD POINT / YOUR SPACE', eyebrow: 'WELCOME BACK', title: 'Your space.', accent: 'Your next chapter.', body: 'Your charts, sessions and learning are waiting in your existing MAHLA account.', cta: 'Continue to secure sign-in', note: 'You’ll sign in on the MAHLA member site, where your existing account is managed.', preview: 'Preview the new member space', help: 'Need a little help?', contact: 'Contact Mahla' },
+    space: {
+      banner: 'YOUR SPACE · DESIGN PREVIEW', bannerBody: 'Sign in to the existing member site to access your personal information.',
+      tabs: ['Overview', 'Birth charts', 'Bookings', 'Classes', 'Support', 'Settings'], side: 'A space to', sideAccent: 'return to yourself.', navLabel: 'Member space preview', back: 'Back to the website',
+      eyebrow: 'YOUR PERSONAL SANCTUARY', title: 'Your next chapter starts within.', moment: 'A MOMENT FOR YOU', pause: 'Pause. Listen.', pauseAccent: 'Find your own rhythm.', continue: 'Continue your journey',
+      cards: [
+        { eyebrow: 'SELF-KNOWLEDGE', title: 'Your natal map', body: 'Explore the patterns written in your birth chart.', link: 'Open your charts' },
+        { eyebrow: 'CONNECTION', title: 'Your consultations', body: 'Sign in to see your appointments and session details.', link: 'View your bookings' },
+        { eyebrow: 'GROWTH', title: 'Continue learning', body: 'Return to your classes and deepen your practice.', link: 'Explore your learning' },
+      ],
+      questionLabel: 'A QUESTION TO CARRY', question: 'What becomes possible when you choose a different perspective?',
+      emptyTitles: ['', 'A home for your birth charts.', 'A home for your bookings.', 'A home for your classes.', 'A little guidance, when you need it.', 'Your details. Your preferences.'],
+      supportBody: 'Contact Mahla for help with your classes, appointments or account.', emptyBody: 'This preview contains no personal account data. Sign in to the existing member site to continue.',
+      browse: 'Browse available classes', consultations: 'Explore consultations',
+    },
+    academyArt: ['LEARN.', 'EXPLORE.', 'BECOME.'],
+    motion: { pause: 'Pause card videos', play: 'Play card videos' },
+    notFoundTitle: 'Page not found',
+  },
+  // Search titles stay under roughly 60 characters and descriptions under 160.
+  seo: {
+    home: ['MAHLA | The Third Point: Astrology and Sovereign Coaching', 'Astrology, strategic reflection and sovereign coaching with Mahla. See the pattern, change your position and move forward with clarity.'],
+    method: ['The Third Point Method', 'The Third Point method: observe the pattern, change your position and design your direction. A way to see the system before you choose your next step.'],
+    'work-with-mahla': ['Work with Mahla: Private Consultations', 'Private consultations with Mahla. Choose a Strategic Deep Dive, Matrix Audit, Sovereign Flow, Natal Map reading or the Academy.'],
+    about: ['About Mahla', 'Mahla brings together astrology, sovereignty coaching and creative inquiry. Meet the voice behind the Third Point.'],
+    contact: ['Contact Mahla', 'Contact Mahla for private sessions, collaborations or a question about the work. Reach out by email, Telegram or Instagram.'],
+    booking: ['Book a Private Session', 'Choose the session that fits where you are now, pick a time that suits you and send your booking request to Mahla.'],
+    academy: ['The Academy: Astrology and Sovereignty Classes', 'Structured learning with Mahla exploring astrology, sovereignty, identity and the Third Point method.'],
+    'birth-chart': ['The Natal Map: Birth Chart Interpretation', 'A personal birth chart interpretation with Mahla: a map for self-reflection, timing and pattern recognition.'],
+    journal: ['Journal: Notes from the Third Point', 'Observations on identity, timing and the patterns that shape a life. Articles and videos from Mahla.'],
+    privacy: ['Privacy', 'How the MAHLA website handles your information, including booking requests and USDT payments. No advertising trackers.'],
+    terms: ['Terms', 'Terms for the MAHLA website. Astrology and coaching are reflective, interpretive practices and not a substitute for professional advice.'],
+    'sign-in': ['Sign in', 'Sign in to your existing MAHLA account for your charts, sessions and learning.'],
+    portal: ['Your Private Space', 'Your charts, sessions and learning, together in your MAHLA account.'],
+  } as Record<string, string[]>,
+  // Translatable text for each service and article, keyed by slug.
+  services: Object.fromEntries(services.map(({ slug, title, duration, description, detail, explores, fit }) => [slug, { title, duration, description, detail, explores, fit }])) as Record<string, ServiceText>,
+  articles: Object.fromEntries(articles.map(({ slug, title, category, excerpt, paragraphs }) => [slug, { title, category, excerpt, paragraphs }])) as Record<string, ArticleText>,
 };
 export type Dictionary = typeof en;
+export type DeepPartial<T> = T extends (infer U)[] ? U[] : T extends object ? { [K in keyof T]?: DeepPartial<T[K]> } : T;

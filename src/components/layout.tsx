@@ -6,6 +6,7 @@ import '../styles/globals.css';
 import '../styles/aura.css';
 import '../styles/review-polish.css';
 import '../styles/booking.css';
+import '../styles/rtl.css';
 
 export function Layout({ locale, children }: { locale: string; children: ReactNode }) {
   const d = getDictionary(locale);

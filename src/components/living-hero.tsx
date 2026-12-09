@@ -1,8 +1,11 @@
 import Link from '@/components/link';
 import { BranchBreeze } from './branch-breeze';
+import type { Dictionary } from '@/content/en';
+import { localPath } from '@/lib/i18n';
 import { useEffect, useRef, useState } from 'react';
 
-export function LivingHero({ locale }: { locale: string }) {
+export function LivingHero({ locale, d }: { locale: string; d: Dictionary }) {
+  const t = d.x.hero;
   const canvas = useRef<HTMLCanvasElement>(null);
   const [reduced, setReduced] = useState(false);
   useEffect(() => {
@@ -74,8 +77,8 @@ export function LivingHero({ locale }: { locale: string }) {
   }, [reduced]);
   return <section className="living-hero" id="home">
     <img className="sky-scene" src="/art/cloud-sanctuary.webp" alt="" fetchPriority="high" width="1536" height="1024"/>
-    <div className="tree-stage"><img className="olive-tree" src="/art/olive-tree.webp" width="1240" height="1254" alt="A golden olive tree rooted above a sea of clouds" fetchPriority="high"/><BranchBreeze/><canvas ref={canvas} className="falling-leaves" aria-hidden="true"/></div>
+    <div className="tree-stage"><img className="olive-tree" src="/art/olive-tree.webp" width="1240" height="1254" alt={t.treeAlt} fetchPriority="high"/><BranchBreeze/><canvas ref={canvas} className="falling-leaves" aria-hidden="true"/></div>
     <div className="hero-mist" aria-hidden="true"/>
-    <div className="living-copy"><p className="eyebrow">Astrology · Self-knowledge · Sovereignty</p><h1>Rooted in yourself.<br/><em>Open to possibility.</em></h1><p className="living-description">A living space for astrology, reflection and the Sovereignty Path.<br className="desktop-break"/> Find the patterns. Choose your direction.</p><div className="hero-actions"><Link className="pill primary" href={`/${locale}/method`}>Explore the Sovereignty Path <span>↗</span></Link><Link className="pill glass" href={`/${locale}/booking`}>Book a consultation <span>↗</span></Link></div></div>
+    <div className="living-copy"><p className="eyebrow">{t.eyebrow}</p><h1>{t.title}<br/><em>{t.accent}</em></h1><p className="living-description">{t.body1}<br className="desktop-break"/> {t.body2}</p><div className="hero-actions"><Link className="pill primary" href={localPath(locale, '/method')}>{t.cta} <span>↗</span></Link><Link className="pill glass" href={localPath(locale, '/booking')}>{t.book} <span>↗</span></Link></div></div>
   </section>;
 }

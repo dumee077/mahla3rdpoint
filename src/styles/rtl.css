@@ -1,0 +1,15 @@
+@import '@fontsource-variable/vazirmatn';
+
+/* Arabic script (Persian, Arabic): one typeface, no tracking, no italics, no uppercase. */
+html[data-script=arabic]{--sans:'Vazirmatn Variable','Vazirmatn','Noto Sans Arabic',Tahoma,sans-serif;--serif:'Vazirmatn Variable','Vazirmatn','Noto Sans Arabic',Tahoma,sans-serif}
+html[data-script=arabic] body{font-family:var(--sans)}
+html[data-script=arabic] *{letter-spacing:0!important;font-style:normal!important;text-transform:none!important}
+html[data-script=arabic] :is(h1,h2,h3,h4){line-height:1.35;font-weight:600}
+html[data-script=arabic] :is(p,li,dd,label,blockquote){line-height:1.9}
+/* Latin wordmark and codes keep their original look inside RTL pages. */
+html[data-script=arabic] :is(.brand>span:first-child,.footer-wordmark span:first-child){font-family:'Instrument Sans Variable',Arial,sans-serif}
+html[dir=rtl] :is(input[type=email],input[type=tel],code,.booking-done dd){direction:ltr;text-align:right}
+/* Labels were sized for tracked Latin capitals; Arabic script needs a little more. */
+html[data-script=arabic] :is(.eyebrow,.stat-label,.calendar-weekday,.booking-done dt){font-size:13.5px}
+html[data-script=arabic] .stats-worldwide>span:last-child{font-size:12px}
+html[data-script=arabic] .site-header a{white-space:nowrap}

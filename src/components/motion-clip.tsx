@@ -8,4 +8,4 @@ export function MotionClip({src,poster,label,controls=false}:{src:string;poster:
  },[]);
  return <div className="motion-clip">{failed?<img src={poster} alt={label}/>:<video ref={ref} src={src} poster={poster} muted playsInline loop preload="none" controls={controls} aria-label={label} onError={()=>setFailed(true)}/>}</div>;
 }
-export function MotionControl(){const [paused,setPaused]=useState(false);return <button className="motion-control" aria-pressed={paused} onClick={()=>{const next=!paused;setPaused(next);document.documentElement.dataset.motionPaused=String(next);window.dispatchEvent(new Event('mahla-motion'))}}>{paused?'Play card videos':'Pause card videos'}</button>}
+export function MotionControl({labels}:{labels:{pause:string;play:string}}){const [paused,setPaused]=useState(false);return <button className="motion-control" aria-pressed={paused} onClick={()=>{const next=!paused;setPaused(next);document.documentElement.dataset.motionPaused=String(next);window.dispatchEvent(new Event('mahla-motion'))}}>{paused?labels.play:labels.pause}</button>}

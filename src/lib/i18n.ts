@@ -1,28 +1,45 @@
-import { en, type Dictionary } from '../content/en.ts';
+import { en, type DeepPartial, type Dictionary } from '../content/en.ts';
+import { services, type Service } from '../content/services.ts';
+import { articles, type Article } from '../content/articles.ts';
+import { fa } from '../content/fa.ts';
+import { ar } from '../content/ar.ts';
+import { fr } from '../content/fr.ts';
+import { de } from '../content/de.ts';
+import { es } from '../content/es.ts';
 export type TranslationStatus = 'missing' | 'draft' | 'machine-translated' | 'reviewed' | 'published';
-export type LocaleConfig = { code: string; name: string; direction: 'ltr' | 'rtl'; script: string; status: TranslationStatus; dictionary?: Partial<Dictionary> };
+export type LocaleConfig = { code: string; name: string; direction: 'ltr' | 'rtl'; script: string; status: TranslationStatus; dictionary?: DeepPartial<Dictionary>; og: string; dates: string };
 export const locales: LocaleConfig[] = [
-  { code: 'en', name: 'English', direction: 'ltr', script: 'latin', status: 'published', dictionary: en },
-  { code: 'fa', name: 'فارسی', direction: 'rtl', script: 'arabic', status: 'draft' },
-  { code: 'ar', name: 'العربية', direction: 'rtl', script: 'arabic', status: 'missing' },
-  { code: 'fr', name: 'Français', direction: 'ltr', script: 'latin', status: 'missing' },
-  { code: 'de', name: 'Deutsch', direction: 'ltr', script: 'latin', status: 'missing' },
-  { code: 'es', name: 'Español', direction: 'ltr', script: 'latin', status: 'missing' },
+  // `dates` is the tag used to format dates: Gregorian calendar and Latin digits everywhere,
+  // so they match the booking calendar grid.
+  { code: 'en', name: 'English', direction: 'ltr', script: 'latin', status: 'published', dictionary: en, og: 'en_US', dates: 'en' },
+  { code: 'fa', name: 'فارسی', direction: 'rtl', script: 'arabic', status: 'published', dictionary: fa, og: 'fa_IR', dates: 'fa-u-ca-gregory-nu-latn' },
+  { code: 'ar', name: 'العربية', direction: 'rtl', script: 'arabic', status: 'published', dictionary: ar, og: 'ar_AR', dates: 'ar-u-ca-gregory-nu-latn' },
+  { code: 'fr', name: 'Français', direction: 'ltr', script: 'latin', status: 'published', dictionary: fr, og: 'fr_FR', dates: 'fr' },
+  { code: 'de', name: 'Deutsch', direction: 'ltr', script: 'latin', status: 'published', dictionary: de, og: 'de_DE', dates: 'de' },
+  { code: 'es', name: 'Español', direction: 'ltr', script: 'latin', status: 'published', dictionary: es, og: 'es_ES', dates: 'es' },
 ];
 export const publishedLocales = locales.filter(locale => locale.status === 'published');
 export const getLocale = (code: string) => locales.find(locale => locale.code === code && locale.status === 'published');
-function mergeFallback<T>(fallback: T, translation?: Partial<T>): T {
+function mergeFallback<T>(fallback: T, translation?: DeepPartial<T>): T {
   if (!translation) return fallback;
   const result = { ...fallback };
   for (const key in translation) {
-    const value = translation[key];
+    const value = (translation as any)[key];
     if (value === undefined || value === null) continue;
-    result[key] = typeof value === 'object' && !Array.isArray(value)
-      ? mergeFallback(fallback[key], value) : value as T[Extract<keyof T, string>];
+    (result as any)[key] = typeof value === 'object' && !Array.isArray(value)
+      ? mergeFallback((fallback as any)[key] ?? {}, value as any) : value as any;
   }
   return result;
 }
-export const getDictionary = (code: string): Dictionary => mergeFallback(en, getLocale(code)?.dictionary);
+const cache = new Map<string, Dictionary>();
+export function getDictionary(code: string): Dictionary {
+  if (!cache.has(code)) cache.set(code, code === 'en' ? en : mergeFallback(en, getLocale(code)?.dictionary));
+  return cache.get(code)!;
+}
+export const dateLocale = (code: string) => getLocale(code)?.dates || 'en';
+// Services and articles with their text in the given language.
+export const localServices = (d: Dictionary): Service[] => services.map(item => ({ ...item, ...d.services[item.slug] }));
+export const localArticles = (d: Dictionary): Article[] => articles.map(item => ({ ...item, ...d.articles[item.slug] }));
 // Every page is served with a trailing slash; any ?query or #hash is kept after it.
 export function localPath(locale: string, path = '') {
   const [, route = '', suffix = ''] = /^([^?#]*)(.*)$/.exec(path === '/' ? '' : path) || [];

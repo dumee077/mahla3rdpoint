@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import { indexable, siteUrl } from '@/lib/config';
-import { getLocale } from '@/lib/i18n';
+import { getLocale, publishedLocales } from '@/lib/i18n';
 import { alternates, pageTitle, pageUrl, siteName, type PageSeo } from '@/lib/seo';
 
 // Rendered through Gatsby's Head API, so every tag is present in the static HTML.
@@ -23,7 +23,8 @@ export function Seo({ locale, path, seo, schema, children }: { locale: string; p
     <meta property="og:title" content={title}/>
     <meta property="og:description" content={seo.description}/>
     <meta property="og:url" content={url}/>
-    <meta property="og:locale" content={locale === 'en' ? 'en_US' : locale}/>
+    <meta property="og:locale" content={config?.og || 'en_US'}/>
+    {publishedLocales.filter(item => item.code !== locale).map(item => <meta key={item.code} property="og:locale:alternate" content={item.og}/>)}
     <meta property="og:image" content={image}/>
     {seo.image === '/og-image.jpg' && <><meta property="og:image:width" content="1200"/><meta property="og:image:height" content="630"/><meta property="og:image:type" content="image/jpeg"/></>}
     <meta property="og:image:alt" content={siteName}/>
