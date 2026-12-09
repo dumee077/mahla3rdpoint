@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { defaultSettings, normaliseSettings, openSlots, signSession, verifySession, zonedToUtc, type Busy } from '../functions/lib.ts';
+import { defaultSettings, isPaidInFull, normaliseSettings, openSlots, signSession, verifySession, webhookSignature, zonedToUtc, type Busy } from '../functions/lib.ts';
 
 const monday = Date.UTC(2027, 0, 4, 0, 0); // Monday 4 January 2027, 00:00 UTC
 const iso = (ms: number) => new Date(ms).toISOString();
@@ -39,4 +39,21 @@ test('admin sessions verify only with the right secret and before expiry', async
   assert.equal(await verifySession('secret', token, 3000), false);
   assert.equal(await verifySession('other', token, 1000), false);
   assert.equal(await verifySession('secret', `9999.${token.split('.')[1]}`, 1000), false);
+});
+test('unpaid holds block a slot only until they expire', () => {
+  const settings = normaliseSettings(defaultSettings);
+  const slot = Date.UTC(2027, 0, 5, 10);
+  const held: Busy = [[slot, slot + 3600000, monday + 60000]];
+  assert.ok(!openSlots(settings, 'matrix-audit', held, monday).includes(slot));
+  assert.ok(openSlots(settings, 'matrix-audit', held, monday + 120000).includes(slot));
+});
+test('prices are sanitised and payment completeness allows rate rounding', () => {
+  const s = normaliseSettings({ prices: { 'matrix-audit': 149.999, 'natal-map': -5, 'sovereign-flow': 'x' }, paymentHoldMinutes: 5 });
+  assert.equal(s.prices['matrix-audit'], 150); assert.equal(s.prices['natal-map'], 0); assert.equal(s.prices['sovereign-flow'], 0); assert.equal(s.paymentHoldMinutes, 15);
+  assert.equal(isPaidInFull(149, 150), true); assert.equal(isPaidInFull(140, 150), false); assert.equal(isPaidInFull(0, 0), false);
+});
+test('webhook signature is sha256 of body plus secret', async () => {
+  // printf '%s' '{"a":1}secret' | sha256sum
+  assert.equal(await webhookSignature('{"a":1}', 'secret'), '95c28504456d6b33d318930a54f904d648bc8aa88448003ecc99a03838c99c5d');
+  assert.notEqual(await webhookSignature('{"a":1}', 'secret'), await webhookSignature('{"a":2}', 'secret'));
 });

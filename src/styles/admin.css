@@ -38,7 +38,7 @@
 .booking-row-head strong{font-weight:550;font-size:15px;overflow-wrap:anywhere}
 .booking-row-head small{font-size:13px;color:var(--muted);overflow-wrap:anywhere}
 .status{font-size:11px;letter-spacing:.08em;text-transform:uppercase;padding:5px 11px;border-radius:999px;white-space:nowrap;font-weight:600}
-.status-pending{background:#fbeccb;color:#6b4a00}.status-confirmed{background:#d9efdf;color:#17502b}.status-cancelled{background:#ecebe8;color:#5b5c57}.status-completed{background:#e4dcf0;color:#49346a}
+.status-pending{background:#fbeccb;color:#6b4a00}.status-unpaid{background:#dbe8f6;color:#1d456e}.status-confirmed{background:#d9efdf;color:#17502b}.status-cancelled{background:#ecebe8;color:#5b5c57}.status-completed{background:#e4dcf0;color:#49346a}
 .booking-row-body{border-top:1px solid #e6e1ea;padding:18px 20px 20px}
 .booking-row-body dl{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px 24px;margin:0 0 18px}
 .booking-row-body dl .wide{grid-column:1/-1}

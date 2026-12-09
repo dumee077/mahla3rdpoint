@@ -4,14 +4,16 @@ import '../../styles/globals.css';
 import '../../styles/aura.css';
 import '../../styles/admin.css';
 
-type Status = 'pending' | 'confirmed' | 'cancelled' | 'completed';
-interface Booking { id: string; ref: string; service: string; start: number; minutes: number; status: Status; name: string; email: string; phone: string; timezone: string; created: number; notes?: string; adminNote?: string }
+type Status = 'unpaid' | 'pending' | 'confirmed' | 'cancelled' | 'completed';
+interface Payment { tx: string; amount: number; currency: string; at: number }
+interface Booking { id: string; ref: string; service: string; start: number; minutes: number; status: Status; name: string; email: string; phone: string; timezone: string; created: number; price?: number; paid?: number; hold?: number; payments?: Payment[]; notes?: string; adminNote?: string }
 interface DayHours { on: boolean; start: string; end: string }
-interface Settings { timezone: string; slotStep: number; minNoticeHours: number; maxDaysAhead: number; bufferMinutes: number; durations: Record<string, number>; week: DayHours[]; blocked: string[] }
+interface Settings { timezone: string; slotStep: number; minNoticeHours: number; maxDaysAhead: number; bufferMinutes: number; durations: Record<string, number>; week: DayHours[]; blocked: string[]; prices: Record<string, number>; paymentHoldMinutes: number }
 
 const serviceNames: Record<string, string> = { 'strategic-deep-dive': 'Strategic Deep Dive', 'matrix-audit': 'Matrix Audit', 'sovereign-flow': 'Sovereign Flow', 'natal-map': 'The Natal Map' };
 const dayNames = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
-const filters = ['upcoming', 'pending', 'confirmed', 'past', 'cancelled', 'all'] as const;
+const filters = ['upcoming', 'pending', 'unpaid', 'confirmed', 'past', 'cancelled', 'all'] as const;
+const statusLabel = (b: Booking, now: number) => (b.status === 'unpaid' ? ((b.hold || 0) > now ? 'awaiting payment' : 'payment expired') : b.status);
 type Filter = typeof filters[number];
 
 class Unauthorised extends Error {}
@@ -69,7 +71,7 @@ function Bookings({ expired }: { expired: (error: unknown) => boolean }) {
     return { pending: all.filter(b => b.status === 'pending').length, upcoming: all.filter(b => b.status === 'confirmed' && b.start > now).length, week: all.filter(b => (b.status === 'confirmed' || b.status === 'pending') && b.start > now && b.start < week).length, total: all.length };
   }, [list, now]);
   const shown = useMemo(() => (list || []).filter(b => {
-    const live = b.status === 'pending' || b.status === 'confirmed';
+    const live = b.status === 'pending' || b.status === 'confirmed' || (b.status === 'unpaid' && (b.hold || 0) > now);
     if (filter === 'upcoming') return live && b.start + b.minutes * 60000 > now;
     if (filter === 'past') return b.status === 'completed' || (live && b.start + b.minutes * 60000 <= now);
     return filter === 'all' || b.status === filter;
@@ -103,7 +105,7 @@ function Bookings({ expired }: { expired: (error: unknown) => boolean }) {
       <button type="button" className="booking-row-head" aria-expanded={isOpen} onClick={() => expand(b)}>
         <span className="row-when"><strong>{when(b.start)}</strong><small>{b.minutes} min · {serviceNames[b.service] || b.service}</small></span>
         <span className="row-who"><strong>{b.name}</strong><small>{b.email}</small></span>
-        <span className={`status status-${b.status}`}>{b.status}</span>
+        <span className={`status status-${b.status}`}>{statusLabel(b, now)}</span>
       </button>
       {isOpen && <div className="booking-row-body">
         <dl>
@@ -112,6 +114,7 @@ function Bookings({ expired }: { expired: (error: unknown) => boolean }) {
           <div><dt>Email</dt><dd><a href={`mailto:${full.email}?subject=${encodeURIComponent(`Your session with Mahla (${full.ref})`)}`}>{full.email}</a></dd></div>
           {full.phone && <div><dt>Phone / Telegram</dt><dd>{full.phone}</dd></div>}
           <div><dt>Requested</dt><dd>{when(full.created)}</dd></div>
+          {(full.price || 0) > 0 && <div className="wide"><dt>Payment (USDT)</dt><dd>{full.paid || 0} of {full.price} received{full.status === 'unpaid' ? ((full.hold || 0) > now ? `. Time held until ${when(full.hold || 0)}` : '. Payment window closed, time released') : ''}{(full.payments || []).map(item => `\n${item.amount} ${item.currency} · ${when(item.at)} · tx ${item.tx}`).join('')}</dd></div>}
           <div className="wide"><dt>Client's notes</dt><dd>{full.notes === undefined ? 'Loading...' : full.notes || 'None'}</dd></div>
         </dl>
         <form onSubmit={event => { event.preventDefault(); change(full, { adminNote: String(new FormData(event.currentTarget).get('adminNote') || '') }); }}><label>Private note<textarea name="adminNote" rows={2} maxLength={1500} defaultValue={full.adminNote || ''} key={`${full.id}-${full.adminNote === undefined}`}/></label><button className="admin-button quiet" disabled={busy}>Save note</button></form>
@@ -131,7 +134,8 @@ function Availability({ expired }: { expired: (error: unknown) => boolean }) {
   const [s, setS] = useState<Settings | null>(null);
   const [message, setMessage] = useState(''); const [error, setError] = useState(''); const [busy, setBusy] = useState(false);
   const [blockDate, setBlockDate] = useState('');
-  useEffect(() => { api<{ settings: Settings }>('settings').then(data => setS(data.settings)).catch(e => { if (!expired(e)) setError(e.message); }); }, [expired]);
+  const [payments, setPayments] = useState(true);
+  useEffect(() => { api<{ settings: Settings; payments: boolean }>('settings').then(data => { setS(data.settings); setPayments(data.payments); }).catch(e => { if (!expired(e)) setError(e.message); }); }, [expired]);
   const zones = useMemo(() => { try { return (Intl as unknown as { supportedValuesOf(key: string): string[] }).supportedValuesOf('timeZone'); } catch { return []; } }, []);
   if (!s) return error ? <p role="alert" className="form-error">{error}</p> : <p role="status">Loading settings...</p>;
   const set = (patch: Partial<Settings>) => { setS({ ...s, ...patch }); setMessage(''); };
@@ -142,7 +146,7 @@ function Availability({ expired }: { expired: (error: unknown) => boolean }) {
     try { const data = await api<{ settings: Settings }>('settings', { method: 'PUT', body: JSON.stringify(s) }); setS(data.settings); setMessage('Saved. The booking page now shows these times.'); }
     catch (e) { if (!expired(e)) setError(e instanceof Error ? e.message : 'Save failed.'); } finally { setBusy(false); }
   }
-  const number = (label: string, key: 'minNoticeHours' | 'maxDaysAhead' | 'bufferMinutes', min: number, max: number, hint: string) => <label>{label}<input type="number" min={min} max={max} required value={s[key]} onChange={event => set({ [key]: Number(event.target.value) } as Partial<Settings>)}/><small>{hint}</small></label>;
+  const number = (label: string, key: 'minNoticeHours' | 'maxDaysAhead' | 'bufferMinutes' | 'paymentHoldMinutes', min: number, max: number, hint: string) => <label>{label}<input type="number" min={min} max={max} required value={s[key]} onChange={event => set({ [key]: Number(event.target.value) } as Partial<Settings>)}/><small>{hint}</small></label>;
   return <form className="admin-settings" onSubmit={save}>
     <section className="admin-card"><h2>Weekly hours</h2><p>Hours are in the timezone chosen below. Visitors see them converted to their own.</p>
       <label>Timezone<select value={s.timezone} onChange={event => set({ timezone: event.target.value })}>{[...new Set(['UTC', s.timezone, ...zones])].map(zone => <option key={zone} value={zone}>{zone.replace(/_/g, ' ')}</option>)}</select></label>
@@ -151,6 +155,12 @@ function Availability({ expired }: { expired: (error: unknown) => boolean }) {
     </section>
     <section className="admin-card"><h2>Session lengths</h2><p>Minutes reserved for each kind of session.</p>
       <div className="grid-2">{Object.keys(s.durations).map(slug => <label key={slug}>{serviceNames[slug] || slug}<input type="number" min={15} max={480} step={5} required value={s.durations[slug]} onChange={event => set({ durations: { ...s.durations, [slug]: Number(event.target.value) } })}/></label>)}</div>
+    </section>
+    <section className="admin-card"><h2>Prices and payment</h2><p>Price in USDT for each session. With a price set, visitors pay through DV.net and the booking confirms itself once paid. Leave 0 to take a request without payment.</p>
+      {!payments && <p role="alert" className="form-error">The DV.net payment connection is not set up yet, so prices are ignored and bookings arrive as unpaid requests.</p>}
+      <div className="grid-2">{Object.keys(s.durations).map(slug => <label key={slug}>{serviceNames[slug] || slug} (USDT)<input type="number" min={0} max={100000} step="0.01" required value={s.prices[slug] ?? 0} onChange={event => set({ prices: { ...s.prices, [slug]: Number(event.target.value) } })}/></label>)}
+        {number('Payment window (minutes)', 'paymentHoldMinutes', 15, 1440, 'How long a time stays reserved while waiting for payment.')}
+      </div>
     </section>
     <section className="admin-card"><h2>Booking rules</h2>
       <div className="grid-2">

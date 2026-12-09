@@ -9,8 +9,11 @@ export interface Settings {
   durations: Record<string, number>; // session length per service slug, minutes
   week: DayHours[];            // index 0 = Sunday
   blocked: string[];           // YYYY-MM-DD dates with no availability
+  prices: Record<string, number>;    // price per service in USDT; 0 means no online payment
+  paymentHoldMinutes: number;  // how long an unpaid booking keeps its time
 }
-export type Busy = [start: number, end: number][];
+// expires: 0 for a firm hold, otherwise the time an unpaid hold lapses.
+export type Busy = [start: number, end: number, expires?: number][];
 
 export const bookableServices = ['strategic-deep-dive', 'matrix-audit', 'sovereign-flow', 'natal-map'];
 export const defaultSettings: Settings = {
@@ -18,6 +21,8 @@ export const defaultSettings: Settings = {
   durations: { 'strategic-deep-dive': 120, 'matrix-audit': 60, 'sovereign-flow': 60, 'natal-map': 90 },
   week: [0, 1, 2, 3, 4, 5, 6].map(day => ({ on: day >= 1 && day <= 5, start: '10:00', end: '17:00' })),
   blocked: [],
+  prices: { 'strategic-deep-dive': 0, 'matrix-audit': 0, 'sovereign-flow': 0, 'natal-map': 0 },
+  paymentHoldMinutes: 60,
 };
 
 const clamp = (value: unknown, min: number, max: number, fallback: number) => {
@@ -43,7 +48,12 @@ export function normaliseSettings(input: unknown): Settings {
     return { on: Boolean(day.on) && toMinutes(end) > toMinutes(start), start, end };
   });
   const durations: Record<string, number> = {};
-  for (const slug of bookableServices) durations[slug] = clamp(raw.durations?.[slug], 15, 480, d.durations[slug]);
+  const prices: Record<string, number> = {};
+  for (const slug of bookableServices) {
+    durations[slug] = clamp(raw.durations?.[slug], 15, 480, d.durations[slug]);
+    const price = Number(raw.prices?.[slug]);
+    prices[slug] = Number.isFinite(price) && price > 0 ? Math.min(100000, Math.round(price * 100) / 100) : 0;
+  }
   const stepOptions = [15, 30, 45, 60, 90, 120];
   const step = Number(raw.slotStep);
   return {
@@ -52,7 +62,8 @@ export function normaliseSettings(input: unknown): Settings {
     minNoticeHours: clamp(raw.minNoticeHours, 0, 720, d.minNoticeHours),
     maxDaysAhead: clamp(raw.maxDaysAhead, 1, 180, d.maxDaysAhead),
     bufferMinutes: clamp(raw.bufferMinutes, 0, 240, d.bufferMinutes),
-    durations, week,
+    durations, week, prices,
+    paymentHoldMinutes: clamp(raw.paymentHoldMinutes, 15, 1440, d.paymentHoldMinutes),
     blocked: Array.isArray(raw.blocked) ? [...new Set(raw.blocked.filter(isDate))].sort().slice(0, 400) : [],
   };
 }
@@ -97,7 +108,7 @@ export function openSlots(settings: Settings, service: string, busy: Busy, now: 
       const start = zonedToUtc(date, t, settings.timezone);
       if (start === null || start < earliest) continue;
       const end = start + minutes * 60000;
-      if (busy.some(([from, to]) => start < to + buffer && end > from - buffer)) continue;
+      if (busy.some(([from, to, expires]) => (!expires || expires > now) && start < to + buffer && end > from - buffer)) continue;
       slots.push(start);
     }
   }
@@ -123,3 +134,11 @@ export async function verifySession(secret: string, token: string | undefined, n
   if (!expires || !signature || !(Number(expires) > now)) return false;
   return safeEqual(signature, await hmac(secret, `admin:${expires}`));
 }
+
+// DV.net signs each webhook as sha256(rawBody + secretKey), hex encoded, in the X-Sign header.
+export async function webhookSignature(rawBody: string, secret: string) {
+  const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', encoder.encode(rawBody + secret)));
+  return [...digest].map(byte => byte.toString(16).padStart(2, '0')).join('');
+}
+// A payment counts as complete within 1% of the price, to allow for rate rounding.
+export const isPaidInFull = (paid: number, price: number) => price > 0 && paid >= price * 0.99;

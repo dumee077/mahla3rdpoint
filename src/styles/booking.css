@@ -36,3 +36,8 @@
 .booking-done dt{font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:var(--muted)}
 .booking-done dd{margin:0;font-family:var(--serif);font-size:20px}
 @media(max-width:760px){.booking-calendar{padding:10px}.calendar-grid{gap:2px}.calendar-grid button{min-height:0}.booking-chosen{font-size:19px}}
+.booking-pay .action{margin-top:8px;background:var(--ink);color:#fff;border-color:var(--ink)}
+.booking-waiting{display:flex;align-items:center;gap:10px;margin-top:20px;font-size:14px;color:var(--muted)}
+.booking-waiting i{width:10px;height:10px;border-radius:50%;background:#8b739d;animation:booking-pulse 1.4s ease-in-out infinite}
+@keyframes booking-pulse{50%{opacity:.25}}
+@media(prefers-reduced-motion:reduce){.booking-waiting i{animation:none}}

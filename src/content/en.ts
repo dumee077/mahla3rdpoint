@@ -85,6 +85,12 @@ export const en = {
     consent: 'I agree that my details are stored to arrange this session.', submit: 'Request this time', busy: 'Sending...', change: 'Change',
     note: 'No payment is taken here. Your time is held while Mahla reviews the request, and pricing is confirmed with you directly.',
     successTitle: 'Your request\nis with Mahla.', successBody: 'Your time is being held. Mahla will be in touch by email to confirm the session and share the details.', reference: 'Reference', another: 'Book another session',
+    payStep: '04 / PAYMENT', payTitle: 'Complete your\npayment.', payBody: 'Your time is reserved. Pay in USDT on the secure payment page to confirm the session. This page updates by itself once the payment is confirmed on the network.',
+    payCta: 'Pay with USDT', payNow: 'Continue to payment', amount: 'Amount due', heldUntil: 'Time held until', received: 'Received so far', waiting: 'Waiting for payment...',
+    payNote: 'Payment is in USDT through DV.net. Send the exact amount on the network shown on the payment page. Network confirmation can take a few minutes.',
+    paidTitle: 'Payment received.\nYour session is confirmed.', paidBody: 'Thank you. Mahla will be in touch by email with the details for your session.',
+    expiredTitle: 'This reservation\nhas expired.', expiredBody: 'The payment window closed, so the time was released. If you have already sent a payment, contact Mahla with your reference and it will be honoured.',
+    reviewBody: 'Your payment was received. Mahla will contact you by email to finalise the time.', cancelPay: 'Cancel and choose another time', price: 'USDT',
     help: 'Not sure where to begin?', helpBody: 'Tell Mahla a little about what you are navigating.', helpCta: 'Start a conversation',
   },
   academy: {
@@ -109,7 +115,7 @@ export const en = {
     privacy: [
       { title: 'This website', body: 'This website does not use advertising trackers. Choosing a language may save that preference in your browser.' },
       { title: 'Contacting Mahla', body: 'The contact form prepares an email in your own mail app. The website does not store or send that message. Your email provider handles the message when you choose to send it.' },
-      { title: 'Booking requests', body: 'When you request a session, the name, email, optional phone number, notes, chosen time and timezone you enter are stored securely so Mahla can arrange and confirm the session. They are used only for that purpose and are not shared or used for marketing. No payment details are collected on this website. Ask Mahla at any time to correct or delete your booking details.' },
+      { title: 'Booking requests', body: 'When you request a session, the name, email, optional phone number, notes, chosen time and timezone you enter are stored securely so Mahla can arrange and confirm the session. They are used only for that purpose and are not used for marketing. Where a session is paid for online, payment is made in USDT on a payment page run with DV.net; your booking reference, email address and IP address are passed to it to create the payment, and this website receives the amount and transaction reference. No card or wallet credentials are collected on this website. Ask Mahla at any time to correct or delete your booking details.' },
       { title: 'Classes and your account', body: 'Classes and account links lead to the existing MAHLA service. Review the information and policies shown there before sharing personal details or completing a transaction.' },
       { title: 'Questions', body: 'For privacy questions, contact Mahla using the email address on the contact page.' },
     ],

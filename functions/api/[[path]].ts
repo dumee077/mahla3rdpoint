@@ -1,5 +1,5 @@
 import { services } from '../../src/content/services.ts';
-import { bookableServices, defaultSettings, isTimezone, normaliseSettings, openSlots, safeEqual, signSession, verifySession, type Busy, type Settings } from '../lib.ts';
+import { bookableServices, defaultSettings, isPaidInFull, isTimezone, normaliseSettings, openSlots, safeEqual, signSession, verifySession, webhookSignature, type Busy, type Settings } from '../lib.ts';
 
 // Minimal shapes of the Cloudflare runtime objects this file uses.
 interface KVListKey { name: string; metadata?: unknown }
@@ -9,16 +9,20 @@ interface KV {
   delete(key: string): Promise<void>;
   list(options: { prefix: string; cursor?: string }): Promise<{ keys: KVListKey[]; list_complete: boolean; cursor?: string }>;
 }
-interface Env { BOOKINGS: KV; ADMIN_PASSWORD?: string; SESSION_SECRET?: string }
+// DVNET_HOST is the merchant's own DV.net domain, for example https://pay.example.com
+interface Env { BOOKINGS: KV; ADMIN_PASSWORD?: string; SESSION_SECRET?: string; DVNET_HOST?: string; DVNET_API_KEY?: string; DVNET_WEBHOOK_SECRET?: string }
 interface Context { request: Request; env: Env }
 
-type Status = 'pending' | 'confirmed' | 'cancelled' | 'completed';
+// unpaid: waiting for a USDT payment; the time is held only until `hold`.
+type Status = 'unpaid' | 'pending' | 'confirmed' | 'cancelled' | 'completed';
 // Summary kept in KV metadata so the whole list is one read. Notes live in the value.
-interface Summary { id: string; ref: string; service: string; start: number; minutes: number; status: Status; name: string; email: string; phone: string; timezone: string; created: number }
-interface Booking extends Summary { notes: string; adminNote: string; updated: number }
+interface Summary { id: string; ref: string; service: string; start: number; minutes: number; status: Status; name: string; email: string; phone: string; timezone: string; created: number; price: number; paid: number; hold: number }
+interface Payment { tx: string; key: string; amount: number; currency: string; at: number }
+interface Booking extends Summary { notes: string; adminNote: string; updated: number; payUrl: string; payments: Payment[] }
 
-const statuses: Status[] = ['pending', 'confirmed', 'cancelled', 'completed'];
-const holdsSlot = (status: Status) => status === 'pending' || status === 'confirmed';
+const statuses: Status[] = ['unpaid', 'pending', 'confirmed', 'cancelled', 'completed'];
+const holdsSlot = (item: { status: Status; hold?: number }, now: number) => item.status === 'pending' || item.status === 'confirmed' || (item.status === 'unpaid' && (item.hold || 0) > now);
+const busyEntry = (item: Summary): Busy[number] => [item.start, item.start + item.minutes * 60000, item.status === 'unpaid' ? item.hold : 0];
 const SESSION_HOURS = 12;
 const COOKIE = 'mahla_admin';
 
@@ -39,7 +43,7 @@ async function listBookings(env: Env): Promise<Summary[]> {
   } while (cursor);
   return out;
 }
-const summarise = ({ notes: _n, adminNote: _a, updated: _u, ...summary }: Booking): Summary => summary;
+const summarise = ({ notes: _n, adminNote: _a, updated: _u, payUrl: _p, payments: _y, ...summary }: Booking): Summary => summary;
 async function saveBooking(env: Env, booking: Booking) {
   await env.BOOKINGS.put(`booking:${booking.id}`, JSON.stringify(booking), { metadata: summarise(booking) });
 }
@@ -48,8 +52,8 @@ async function saveBooking(env: Env, booking: Booking) {
 async function rebuildBusy(env: Env, changed?: Summary, removedId?: string) {
   const all = (await listBookings(env)).filter(item => item.id !== changed?.id && item.id !== removedId);
   if (changed) all.push(changed);
-  const cutoff = Date.now() - 86400000;
-  const busy: Busy = all.filter(item => holdsSlot(item.status) && item.start > cutoff).map(item => [item.start, item.start + item.minutes * 60000]);
+  const now = Date.now();
+  const busy: Busy = all.filter(item => holdsSlot(item, now) && item.start > now - 86400000).map(busyEntry);
   await env.BOOKINGS.put('busy', JSON.stringify(busy));
 }
 async function readBusy(env: Env): Promise<Busy> { return ((await env.BOOKINGS.get('busy', 'json')) as Busy | null) || []; }
@@ -82,18 +86,100 @@ async function createBooking({ request, env }: Context) {
   const settings = await readSettings(env);
   const existing = await listBookings(env);
   const now = Date.now();
-  const active = existing.filter(item => holdsSlot(item.status) && item.start > now - 86400000);
+  const active = existing.filter(item => holdsSlot(item, now) && item.start > now - 86400000);
   if (active.filter(item => item.email === email).length >= 3) return fail(429, 'You already have several open requests. Please contact Mahla directly.');
-  const busy: Busy = active.map(item => [item.start, item.start + item.minutes * 60000]);
+  const busy: Busy = active.map(busyEntry);
   if (!openSlots(settings, service, busy, now).includes(start)) return fail(409, 'That time is no longer available. Please choose another.');
   const id = crypto.randomUUID();
+  const price = dvConfigured(env) ? settings.prices[service] || 0 : 0;
+  let payUrl = '';
+  if (price > 0) {
+    payUrl = await dvPayUrl(env, { id, amount: price, email, ip: request.headers.get('CF-Connecting-IP') || '' });
+    if (!payUrl) return fail(502, 'The payment service is unavailable right now. Please try again shortly or contact Mahla.');
+  }
   const booking: Booking = {
-    id, ref: `M-${id.replace(/-/g, '').slice(0, 6).toUpperCase()}`, service, start, minutes: settings.durations[service], status: 'pending',
+    id, ref: `M-${id.replace(/-/g, '').slice(0, 6).toUpperCase()}`, service, start, minutes: settings.durations[service], status: price > 0 ? 'unpaid' : 'pending',
     name, email, phone, timezone: isTimezone(data.timezone) ? data.timezone : 'UTC', created: now, updated: now, notes, adminNote: '',
+    price, paid: 0, hold: price > 0 ? now + settings.paymentHoldMinutes * 60000 : 0, payUrl, payments: [],
   };
   await saveBooking(env, booking);
   await rebuildBusy(env, summarise(booking));
-  return json({ ok: true, ref: booking.ref, start: booking.start, minutes: booking.minutes }, 201);
+  return json({ ok: true, ref: booking.ref, start: booking.start, minutes: booking.minutes, ...(price > 0 ? { id, payUrl, price, hold: booking.hold } : {}) }, 201);
+}
+
+// ---- DV.net USDT payments -------------------------------------------------
+const dvConfigured = (env: Env) => Boolean(env.DVNET_HOST && env.DVNET_API_KEY && env.DVNET_WEBHOOK_SECRET);
+// Always HTTPS, except a local stand-in server during development.
+const dvBase = (env: Env) => { const host = (env.DVNET_HOST || '').trim(); return `${/^http:\/\/(localhost|127\.0\.0\.1)[:/]/.test(`${host}/`) ? 'http' : 'https'}://${host.replace(/^https?:\/\//, '').replace(/\/.*$/, '')}`; };
+// Creates (or fetches) the DV.net wallet for this booking and returns its hosted payment page.
+// The booking id is the store_external_id, so the webhook can be matched back to the booking.
+async function dvPayUrl(env: Env, order: { id: string; amount: number; email: string; ip: string }) {
+  try {
+    const response = await fetch(`${dvBase(env)}/api/v1/external/wallet`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Api-Key': env.DVNET_API_KEY! },
+      body: JSON.stringify({ amount: order.amount, store_external_id: order.id, email: order.email, locale: 'en', ...(/^\d{1,3}(\.\d{1,3}){3}$/.test(order.ip) ? { ip: order.ip } : {}) }),
+    });
+    if (!response.ok) { console.error('DV.net wallet request failed', response.status); return ''; }
+    const result = (await response.json()) as { data?: { pay_url?: string }; pay_url?: string };
+    const url = result.data?.pay_url || result.pay_url || '';
+    return /^https:\/\//.test(url) ? url : '';
+  } catch (error) { console.error('DV.net wallet request error', error); return ''; }
+}
+// Public status for the visitor who holds the booking id (an unguessable UUID).
+async function bookingStatus({ request, env }: Context) {
+  const id = new URL(request.url).searchParams.get('id') || '';
+  if (!/^[0-9a-f-]{36}$/.test(id)) return fail(404, 'Not found.');
+  const booking = (await env.BOOKINGS.get(`booking:${id}`, 'json')) as Booking | null;
+  if (!booking) return fail(404, 'Not found.');
+  return json({ id, ref: booking.ref, status: booking.status, service: serviceTitle(booking.service), start: booking.start, minutes: booking.minutes, price: booking.price || 0, paid: booking.paid || 0, hold: booking.hold || 0, payUrl: booking.status === 'unpaid' ? booking.payUrl : '' });
+}
+async function dvWebhook({ request, env }: Context) {
+  if (!env.DVNET_WEBHOOK_SECRET) return fail(503, 'Payments are not configured.');
+  const raw = await request.text();
+  const sign = (request.headers.get('X-Sign') || '').trim().toLowerCase();
+  if (!sign || !safeEqual(sign, await webhookSignature(raw, env.DVNET_WEBHOOK_SECRET))) return fail(401, 'Invalid signature.');
+  const ok = () => json({ success: true }); // DV.net retries until it receives exactly this
+  let event: Record<string, any>;
+  try { event = JSON.parse(raw); } catch { return ok(); }
+  const now = Date.now();
+  const load = async (id: unknown) => (typeof id === 'string' && /^[0-9a-f-]{36}$/.test(id) ? ((await env.BOOKINGS.get(`booking:${id}`, 'json')) as Booking | null) : null);
+
+  if (event.unconfirmed_type === 'PaymentNotConfirmed') {
+    // Payment seen on the network but not yet confirmed: keep the time held a little longer.
+    const booking = await load(event.unconfirmed_wallet?.unconfirmed_store_external_id);
+    if (booking && booking.status === 'unpaid' && booking.hold < now + 2 * 3600000) {
+      booking.hold = now + 2 * 3600000; booking.updated = now;
+      await saveBooking(env, booking); await rebuildBusy(env, summarise(booking));
+    }
+    return ok();
+  }
+  if (event.type !== 'PaymentReceived') return ok();
+  const booking = await load(event.wallet?.store_external_id);
+  if (!booking) return ok();
+  const transactions = Array.isArray(event.transactions) ? event.transactions : [event.transactions || {}];
+  let added = false;
+  for (const tx of transactions) {
+    const hash = text(String(tx.tx_hash ?? ''), 120), key = text(String(tx.bc_uniq_key ?? ''), 60);
+    const amount = Number(tx.amount_usd ?? event.amount);
+    if (!hash || !Number.isFinite(amount) || amount <= 0) continue;
+    booking.payments = booking.payments || [];
+    if (booking.payments.some(item => item.tx === hash && item.key === key)) continue; // already credited
+    booking.payments.push({ tx: hash, key, amount, currency: text(String(tx.currency_id ?? tx.currency ?? ''), 40), at: now });
+    booking.paid = Math.round(((booking.paid || 0) + amount) * 100) / 100;
+    added = true;
+  }
+  if (!added) return ok();
+  if (booking.status === 'unpaid' && isPaidInFull(booking.paid, booking.price)) {
+    // If the hold lapsed and someone else took the time, leave it for Mahla to resolve.
+    const end = booking.start + booking.minutes * 60000;
+    const clash = booking.hold <= now && (await listBookings(env)).some(item => item.id !== booking.id && holdsSlot(item, now) && booking.start < item.start + item.minutes * 60000 && end > item.start);
+    booking.status = clash ? 'pending' : 'confirmed';
+    if (clash) booking.adminNote = `${booking.adminNote ? `${booking.adminNote}\n` : ''}Paid after the payment window closed and the time now overlaps another booking. Please contact the client.`;
+  }
+  booking.updated = now;
+  await saveBooking(env, booking);
+  await rebuildBusy(env, summarise(booking));
+  return ok();
 }
 
 async function login({ request, env }: Context) {
@@ -121,13 +207,13 @@ async function admin(context: Context, parts: string[]) {
   if (parts[0] === 'me') return json({ ok: true });
 
   if (parts[0] === 'settings') {
-    if (method === 'GET') return json({ settings: await readSettings(env) });
+    if (method === 'GET') return json({ settings: await readSettings(env), payments: dvConfigured(env) });
     if (method === 'PUT') {
       const data = await body(request);
       if (!data) return fail(400, 'Invalid request.');
       const settings = normaliseSettings(data);
       await env.BOOKINGS.put('settings', JSON.stringify(settings));
-      return json({ settings });
+      return json({ settings, payments: dvConfigured(env) });
     }
   }
   if (parts[0] === 'bookings') {
@@ -171,12 +257,15 @@ export async function onRequest(context: Context): Promise<Response> {
       const settings = await readSettings(env);
       const busy = await readBusy(env);
       const now = Date.now();
+      const pay = dvConfigured(env);
       return json({
-        timezone: settings.timezone, maxDaysAhead: settings.maxDaysAhead,
-        services: bookableServices.map(slug => ({ slug, title: serviceTitle(slug), minutes: settings.durations[slug], slots: openSlots(settings, slug, busy, now) })),
+        timezone: settings.timezone, maxDaysAhead: settings.maxDaysAhead, holdMinutes: settings.paymentHoldMinutes,
+        services: bookableServices.map(slug => ({ slug, title: serviceTitle(slug), minutes: settings.durations[slug], price: pay ? settings.prices[slug] || 0 : 0, slots: openSlots(settings, slug, busy, now) })),
       });
     }
     if (parts[0] === 'booking' && !parts[1] && method === 'POST') return createBooking(context);
+    if (parts[0] === 'booking' && parts[1] === 'status' && method === 'GET') return bookingStatus(context);
+    if (parts[0] === 'dvnet' && parts[1] === 'webhook' && method === 'POST') return dvWebhook(context);
     return fail(404, 'Not found.');
   } catch (error) {
     console.error(error);

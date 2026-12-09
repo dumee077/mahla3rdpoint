@@ -45,3 +45,13 @@ npx wrangler pages secret put ADMIN_PASSWORD --project-name=mahla3rdpoint
 Then redeploy. Changing `SESSION_SECRET` the same way signs everyone out.
 - For local work, create `.dev.vars` with `ADMIN_PASSWORD` and `SESSION_SECRET`, then run `npm run preview`.
 - No emails are sent and no payment is taken. KV is eventually consistent, so two visitors requesting the same time within the same few seconds could both be accepted; both would show in the dashboard before anything is confirmed.
+
+## USDT payments (DV.net)
+
+When a session has a price (dashboard, Availability, "Prices and payment") and the three `DVNET_*` secrets are set, a booking is created as `unpaid`, the visitor is sent to the DV.net payment page, and the time is held for the payment window. DV.net then calls the webhook and the booking confirms itself once the full amount has arrived.
+
+- Wallet creation: `POST https://<DVNET_HOST>/api/v1/external/wallet` with the booking id as `store_external_id`.
+- Webhook URL to enter in the DV.net project settings: `https://mahla3rdpoint.com/api/dvnet/webhook`
+- Webhooks are verified with `sha256(body + secret)` against the `X-Sign` header, and each transaction is credited once.
+- A payment that arrives after the window closed, when the time has been taken by someone else, is recorded and left as `pending` for manual follow-up.
+- To accept only USDT, enable only USDT currencies in the DV.net project.

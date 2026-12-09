@@ -3,8 +3,12 @@ import type { Dictionary } from '@/content/en';
 import { services } from '@/content/services';
 import { Eyebrow, PointMark } from './primitives';
 
-type Offer = { slug: string; title: string; minutes: number; slots: number[] };
+type Offer = { slug: string; title: string; minutes: number; price: number; slots: number[] };
 type Done = { ref: string; start: number; service: string };
+// A booking that is waiting for (or has just received) its USDT payment.
+type Pay = { id: string; ref: string; status: string; service: string; start: number; price: number; paid: number; hold: number; payUrl: string };
+const STORE = 'mahla-pending-booking';
+const money = (n: number) => n.toLocaleString([], { minimumFractionDigits: n % 1 ? 2 : 0, maximumFractionDigits: 2 });
 const pad = (n: number) => String(n).padStart(2, '0');
 // Local calendar date key for an instant, in the visitor's own timezone.
 const dayKey = (ms: number) => { const d = new Date(ms); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; };
@@ -23,6 +27,8 @@ export function BookingFlow({ d }: { d: Dictionary }) {
   const [error, setError] = useState('');
   const [done, setDone] = useState<Done | null>(null);
   const [timezone, setTimezone] = useState('');
+  const [pay, setPay] = useState<Pay | null>(null);
+  const [now, setNow] = useState(() => Date.now());
 
   async function load() {
     try {
@@ -36,7 +42,25 @@ export function BookingFlow({ d }: { d: Dictionary }) {
     if (requested) setSelected(requested);
     setTimezone(Intl.DateTimeFormat().resolvedOptions().timeZone);
     load();
+    // Returning from the payment page: pick the reservation back up.
+    try { const saved = localStorage.getItem(STORE); if (saved) refresh(saved); } catch {}
   }, []);
+
+  async function refresh(id: string) {
+    try {
+      const response = await fetch(`/api/booking/status?id=${encodeURIComponent(id)}`);
+      if (response.status === 404) { forget(); return; }
+      if (response.ok) { setPay((await response.json()) as Pay); setNow(Date.now()); }
+    } catch {}
+  }
+  function forget() { try { localStorage.removeItem(STORE); } catch {} setPay(null); setSlot(null); load(); }
+  // While payment is outstanding, check every few seconds for the confirmation.
+  const waiting = pay?.status === 'unpaid' && pay.hold > now;
+  useEffect(() => {
+    if (!pay || !waiting) return;
+    const timer = window.setInterval(() => refresh(pay.id), 8000);
+    return () => window.clearInterval(timer);
+  }, [pay?.id, waiting]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const offer = offers?.find(item => item.slug === selected) || offers?.[0];
   const byDay = useMemo(() => {
@@ -60,13 +84,23 @@ export function BookingFlow({ d }: { d: Dictionary }) {
     setState('sending'); setError('');
     try {
       const response = await fetch('/api/booking', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ service: offer.slug, start: slot, timezone, name: form.get('name'), email: form.get('email'), phone: form.get('phone'), notes: form.get('notes'), website: form.get('website') }) });
-      const result = (await response.json()) as { ref?: string; error?: string };
+      const result = (await response.json()) as { ref?: string; error?: string; id?: string; payUrl?: string; price?: number; hold?: number };
       if (!response.ok || !result.ref) { setError(result.error || t.unavailable); if (response.status === 409) { setSlot(null); load(); } return; }
-      setDone({ ref: result.ref, start: slot, service: offer.title });
+      if (result.id && result.payUrl) {
+        try { localStorage.setItem(STORE, result.id); } catch {}
+        setPay({ id: result.id, ref: result.ref, status: 'unpaid', service: offer.title, start: slot, price: result.price || 0, paid: 0, hold: result.hold || 0, payUrl: result.payUrl }); setNow(Date.now());
+      } else setDone({ ref: result.ref, start: slot, service: offer.title });
       window.scrollTo({ top: 0, behavior: 'smooth' });
     } catch { setError(t.unavailable); } finally { setState('idle'); }
   }
 
+  if (pay) {
+    const paid = pay.status === 'confirmed' || pay.status === 'completed', review = pay.status === 'pending', open = pay.status === 'unpaid' && pay.hold > now;
+    const rows = <dl><div><dt>{t.reference}</dt><dd>{pay.ref}</dd></div><div><dt>{pay.service}</dt><dd>{dateLabel(pay.start)}, {timeLabel(pay.start)}</dd></div>{open && <><div><dt>{t.amount}</dt><dd>{money(pay.price)} {t.price}</dd></div>{pay.paid > 0 && <div><dt>{t.received}</dt><dd>{money(pay.paid)} {t.price}</dd></div>}<div><dt>{t.heldUntil}</dt><dd>{timeLabel(pay.hold)}</dd></div></>}</dl>;
+    if (paid || review) return <div className="booking-done" role="status"><PointMark/><h2>{t.paidTitle}</h2><p className="body-large">{paid ? t.paidBody : t.reviewBody}</p>{rows}<button type="button" className="text-button" onClick={forget}>{t.another}</button></div>;
+    if (!open) return <div className="booking-done" role="status"><PointMark/><h2>{t.expiredTitle}</h2><p className="body-large">{t.expiredBody}</p>{rows}<button type="button" className="text-button" onClick={forget}>{t.another}</button></div>;
+    return <div className="booking-done booking-pay"><Eyebrow>{t.payStep}</Eyebrow><h2>{t.payTitle}</h2><p className="body-large">{t.payBody}</p>{rows}<a className="action" href={pay.payUrl} target="_blank" rel="noopener noreferrer"><span>{t.payCta}</span><PointMark/></a><p className="booking-waiting" role="status"><i aria-hidden="true"/>{t.waiting}</p><p className="form-note">{t.payNote}</p><button type="button" className="text-button" onClick={forget}>{t.cancelPay}</button></div>;
+  }
   if (done) return <div className="booking-done" role="status"><PointMark/><h2>{t.successTitle}</h2><p className="body-large">{t.successBody}</p><dl><div><dt>{t.reference}</dt><dd>{done.ref}</dd></div><div><dt>{done.service}</dt><dd>{dateLabel(done.start)}, {timeLabel(done.start)}</dd></div></dl><button type="button" className="text-button" onClick={() => { setDone(null); setSlot(null); load(); }}>{t.another}</button></div>;
   if (loadError) return <p className="booking-status" role="alert">{t.unavailable}</p>;
   if (!offers || !offer) return <p className="booking-status" role="status">{t.loading}</p>;
@@ -83,7 +117,7 @@ export function BookingFlow({ d }: { d: Dictionary }) {
 
   return <div className="booking-flow booking-engine">
     <div>
-      <fieldset><legend className="eyebrow">{t.choose}</legend>{offers.map(item => { const info = services.find(service => service.slug === item.slug); return <label className={`booking-option ${item.slug === offer.slug ? 'selected' : ''}`} key={item.slug}><input type="radio" name="pathway" value={item.slug} checked={item.slug === offer.slug} onChange={() => setSelected(item.slug)}/><span><small>{item.minutes} {t.minutes}</small><strong>{item.title}</strong><span>{info?.description}</span></span><PointMark/></label>; })}</fieldset>
+      <fieldset><legend className="eyebrow">{t.choose}</legend>{offers.map(item => { const info = services.find(service => service.slug === item.slug); return <label className={`booking-option ${item.slug === offer.slug ? 'selected' : ''}`} key={item.slug}><input type="radio" name="pathway" value={item.slug} checked={item.slug === offer.slug} onChange={() => setSelected(item.slug)}/><span><small>{item.minutes} {t.minutes}{item.price > 0 ? ` · ${money(item.price)} ${t.price}` : ''}</small><strong>{item.title}</strong><span>{info?.description}</span></span><PointMark/></label>; })}</fieldset>
     </div>
     <div className="booking-summary">
       <Eyebrow>{t.pickTime}</Eyebrow>
@@ -112,10 +146,10 @@ export function BookingFlow({ d }: { d: Dictionary }) {
         <label className="booking-hp" aria-hidden="true">Website<input name="website" tabIndex={-1} autoComplete="off"/></label>
         <label className="checkbox-label"><input type="checkbox" name="consent" required/><span>{t.consent}</span></label>
         {error && <p role="alert" className="form-error">{error}</p>}
-        <button type="submit" className="action" disabled={state === 'sending'}><span>{state === 'sending' ? t.busy : t.submit}</span><PointMark/></button>
+        <button type="submit" className="action" disabled={state === 'sending'}><span>{state === 'sending' ? t.busy : offer.price > 0 ? `${t.payNow} · ${money(offer.price)} ${t.price}` : t.submit}</span><PointMark/></button>
       </form>}
       {error && slot === null && <p role="alert" className="form-error">{error}</p>}
-      <p className="form-note">{t.note}</p>
+      <p className="form-note">{offer.price > 0 ? t.payNote : t.note}</p>
     </div>
   </div>;
 }
