@@ -3,7 +3,7 @@ import { navigate } from 'gatsby';
 import { Crown } from './crown';
 import Link from '@/components/link';
 import type { Dictionary } from '@/content/en';
-import { business } from '@/lib/config';
+import { business, legacyLive } from '@/lib/config';
 import { dateLocale, localPath, localServices } from '@/lib/i18n';
 import { accountApi, accountMessage, type Member, type MemberBooking } from '@/lib/account';
 
@@ -102,7 +102,7 @@ export function MemberSpace({ locale, d }: { locale: string; d: Dictionary }) {
           {past.length > 0 && <><h2 className="eyebrow">{p.past}</h2><ul className="past">{past.map(booking)}</ul></>}
           <Link className="pill" href={localPath(locale, '/booking')}>{p.book} ↗</Link>
         </div>)}
-      {active === 3 && empty('✧', t.emptyTitles[3], p.classesBody, <><a className="pill primary" href={business.classes}>{t.browse} ↗</a><Link className="text-link" href={localPath(locale, '/academy')}>{d.academy.label}</Link></>)}
+      {active === 3 && empty('✧', t.emptyTitles[3], legacyLive ? p.classesBody : d.academy.details, <>{legacyLive ? <a className="pill primary" href={business.classes}>{t.browse} ↗</a> : <Link className="pill primary" href={localPath(locale, '/contact')}>{d.x.signin.contact} ↗</Link>}<Link className="text-link" href={localPath(locale, '/academy')}>{d.academy.label}</Link></>)}
       {active === 4 && empty('✧', t.emptyTitles[4], t.supportBody, <Link className="pill primary" href={localPath(locale, '/contact')}>{d.x.signin.contact} ↗</Link>)}
       {active === 5 && <div className="member-settings">
         <form className="auth-form" onSubmit={event => send(event, 'profile')}><h2>{p.profile}</h2>

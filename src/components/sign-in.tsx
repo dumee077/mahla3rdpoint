@@ -3,7 +3,7 @@ import { navigate } from 'gatsby';
 import { Crown } from './crown';
 import Link from '@/components/link';
 import type { Dictionary } from '@/content/en';
-import { business } from '@/lib/config';
+import { business, legacyLive } from '@/lib/config';
 import { localPath } from '@/lib/i18n';
 import { accountApi, accountMessage } from '@/lib/account';
 
@@ -58,7 +58,7 @@ export function AuthPage({ locale, d, mode }: { locale: string; d: Dictionary; m
       </form>
       <p className="auth-switch">{register ? t.haveAccount : t.newHere} <Link href={`${localPath(locale, register ? '/sign-in' : '/sign-up')}${query}`}>{register ? t.signIn : t.signUp}</Link></p>
       {!register && <div className="auth-forgot"><button type="button" className="text-button" aria-expanded={forgot} onClick={() => setForgot(!forgot)}>{t.forgot}</button>{forgot && <p>{t.forgotBody} <Link href={localPath(locale, '/contact')}>{art.contact} ↗</Link></p>}</div>}
-      <div className="sign-in-help"><a href={business.signIn}>{t.legacy} ↗</a></div>
+      {legacyLive && <div className="sign-in-help"><a href={business.signIn}>{t.legacy} ↗</a></div>}
     </div>
   </section>;
 }
