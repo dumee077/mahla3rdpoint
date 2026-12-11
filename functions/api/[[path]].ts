@@ -92,9 +92,11 @@ async function createBooking({ request, env }: Context) {
   if (!openSlots(settings, service, busy, now).includes(start)) return fail(409, 'That time is no longer available. Please choose another.');
   const member = await currentMember({ request, env });
   const id = crypto.randomUUID();
+  // Every session is paid in full before it is confirmed; one without a price cannot be booked online.
   const price = dvConfigured(env) ? settings.prices[service] || 0 : 0;
+  if (!(price > 0)) return json({ error: 'This session cannot be booked online yet. Please contact Mahla.', code: 'unpriced' }, 409);
   let payUrl = '';
-  if (price > 0) {
+  {
     payUrl = await dvPayUrl(env, { id, amount: price, email, ip: request.headers.get('CF-Connecting-IP') || '' });
     if (!payUrl) return fail(502, 'The payment service is unavailable right now. Please try again shortly or contact Mahla.');
   }
@@ -530,7 +532,7 @@ export async function onRequest(context: Context): Promise<Response> {
       const pay = dvConfigured(env);
       return json({
         timezone: settings.timezone, maxDaysAhead: settings.maxDaysAhead, holdMinutes: settings.paymentHoldMinutes,
-        services: bookableServices.map(slug => ({ slug, title: serviceTitle(slug), minutes: settings.durations[slug], price: pay ? settings.prices[slug] || 0 : 0, slots: openSlots(settings, slug, busy, now) })),
+        services: bookableServices.map(slug => ({ slug, title: serviceTitle(slug), minutes: settings.durations[slug], price: pay ? settings.prices[slug] || 0 : 0, slots: pay && settings.prices[slug] > 0 ? openSlots(settings, slug, busy, now) : [] })),
       });
     }
     if (parts[0] === 'booking' && !parts[1] && method === 'POST') return createBooking(context);

@@ -249,8 +249,8 @@ function Availability({ expired }: { expired: (error: unknown) => boolean }) {
     <section className="admin-card"><h2>Session lengths</h2><p>Minutes reserved for each kind of session.</p>
       <div className="grid-2">{Object.keys(s.durations).map(slug => <label key={slug}>{serviceNames[slug] || slug}<input type="number" min={15} max={480} step={5} required value={s.durations[slug]} onChange={event => set({ durations: { ...s.durations, [slug]: Number(event.target.value) } })}/></label>)}</div>
     </section>
-    <section className="admin-card"><h2>Prices and payment</h2><p>Price in USDT for each session. With a price set, visitors pay through DV.net and the booking confirms itself once paid. Leave 0 to take a request without payment.</p>
-      {!payments && <p role="alert" className="form-error">The DV.net payment connection is not set up yet, so prices are ignored and bookings arrive as unpaid requests.</p>}
+    <section className="admin-card"><h2>Prices and payment</h2><p>Full price in USDT for each session. Visitors pay the whole amount through DV.net when they book, and the booking confirms itself once the payment arrives. A session left at 0 shows “Price on request” and cannot be booked online.</p>
+      {!payments && <p role="alert" className="form-error">The DV.net payment connection is not set up, so no session can be booked online.</p>}
       <div className="grid-2">{Object.keys(s.durations).map(slug => <label key={slug}>{serviceNames[slug] || slug} (USDT)<input type="number" min={0} max={100000} step="0.01" required value={s.prices[slug] ?? 0} onChange={event => set({ prices: { ...s.prices, [slug]: Number(event.target.value) } })}/></label>)}
         {number('Payment window (minutes)', 'paymentHoldMinutes', 15, 1440, 'How long a time stays reserved while waiting for payment.')}
       </div>

@@ -41,3 +41,9 @@
 .booking-waiting i{width:10px;height:10px;border-radius:50%;background:#8b739d;animation:booking-pulse 1.4s ease-in-out infinite}
 @keyframes booking-pulse{50%{opacity:.25}}
 @media(prefers-reduced-motion:reduce){.booking-waiting i{animation:none}}
+.booking-price{display:grid;grid-template-columns:1fr auto;gap:4px 16px;align-items:baseline;border-block:1px solid var(--line);padding-block:14px;margin-top:18px}
+.booking-price span{font-size:13px}
+.booking-price strong{font-family:var(--serif);font-size:26px;font-weight:500}
+.booking-price small{grid-column:1/-1;font-size:13px;line-height:1.6;color:var(--muted)}
+.booking-request{display:flex;flex-direction:column;align-items:flex-start;gap:12px}
+.booking-request strong{font-family:var(--serif);font-size:26px;font-weight:500;color:var(--ink)}

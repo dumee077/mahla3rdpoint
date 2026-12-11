@@ -9,7 +9,7 @@ export interface Settings {
   durations: Record<string, number>; // session length per service slug, minutes
   week: DayHours[];            // index 0 = Sunday
   blocked: string[];           // YYYY-MM-DD dates with no availability
-  prices: Record<string, number>;    // price per service in USDT; 0 means no online payment
+  prices: Record<string, number>;    // full price per service in USDT, paid at booking; 0 means not bookable online
   paymentHoldMinutes: number;  // how long an unpaid booking keeps its time
 }
 // expires: 0 for a firm hold, otherwise the time an unpaid hold lapses.

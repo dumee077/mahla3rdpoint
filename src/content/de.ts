@@ -63,7 +63,8 @@ export const de: DeepPartial<Dictionary> = {
     emailLabel: 'E-MAIL', telegram: 'TELEGRAM', instagram: 'INSTAGRAM', direct: 'Ein direkter Draht', required: 'Alle Felder sind erforderlich.',
   },
   booking: {
-    label: 'DEIN NÄCHSTES KAPITEL', title: 'Beginne mit dem,\nwas zählt.', body: 'Wähle die Sitzung, die zu deiner jetzigen Situation passt, und dann eine Zeit, die dir passt. Mahla bestätigt jede Anfrage persönlich.',
+    label: 'DEIN NÄCHSTES KAPITEL', title: 'Beginne mit dem,\nwas zählt.', body: 'Wähle die Sitzung, die zu deiner Situation passt, such dir eine Zeit aus und zahle in USDT. Deine Sitzung ist bestätigt, sobald die Zahlung eingeht.',
+    onRequest: 'Preis auf Anfrage', onRequestBody: 'Diese Sitzung wird direkt mit Mahla vereinbart. Melde dich, um sie zu buchen.', sessionPrice: 'Preis der Sitzung', priceTerms: 'Wird bei der Buchung vollständig in USDT bezahlt. Deine Sitzung ist bestätigt, sobald die Zahlung eingeht.',
     choose: '01 / WÄHLE DEINE SITZUNG', pickTime: '02 / WÄHLE EINE ZEIT', details: '03 / DEINE ANGABEN',
     minutes: 'MIN', loading: 'Verfügbare Zeiten werden geladen...', unavailable: 'Die Online-Buchung ist im Moment nicht verfügbar. Bitte kontaktiere Mahla direkt.',
     noSlots: 'Im Moment gibt es keine freien Zeiten. Bitte kontaktiere Mahla direkt.', noSlotsDay: 'Wähle ein hervorgehobenes Datum, um freie Zeiten zu sehen.',

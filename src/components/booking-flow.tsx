@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import type { Dictionary } from '@/content/en';
-import { dateLocale, localServices } from '@/lib/i18n';
+import Link from '@/components/link';
+import { dateLocale, localPath, localServices } from '@/lib/i18n';
 import { Eyebrow, PointMark } from './primitives';
 
 type Offer = { slug: string; title: string; minutes: number; price: number; slots: number[] };
@@ -39,7 +40,10 @@ export function BookingFlow({ locale, d }: { locale: string; d: Dictionary }) {
     try {
       const response = await fetch('/api/booking/slots');
       if (!response.ok) throw new Error();
-      setOffers(((await response.json()) as { services: Offer[] }).services); setLoadError(false);
+      const list = ((await response.json()) as { services: Offer[] }).services;
+      setOffers(list); setLoadError(false);
+      // Start on a session that can be booked, unless the link asked for a particular one.
+      if (!new URLSearchParams(window.location.search).get('service')) setSelected(current => (list.find(item => item.slug === current)?.price ? current : list.find(item => item.price > 0)?.slug || current));
     } catch { setLoadError(true); }
   }
   useEffect(() => {
@@ -90,8 +94,8 @@ export function BookingFlow({ locale, d }: { locale: string; d: Dictionary }) {
     setState('sending'); setError('');
     try {
       const response = await fetch('/api/booking', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ service: offer.slug, start: slot, timezone, name: form.get('name'), email: form.get('email'), phone: form.get('phone'), notes: form.get('notes'), website: form.get('website') }) });
-      const result = (await response.json()) as { ref?: string; error?: string; id?: string; payUrl?: string; price?: number; hold?: number };
-      if (!response.ok || !result.ref) { setError(result.error || t.unavailable); if (response.status === 409) { setSlot(null); load(); } return; }
+      const result = (await response.json()) as { ref?: string; error?: string; code?: string; id?: string; payUrl?: string; price?: number; hold?: number };
+      if (!response.ok || !result.ref) { setError(result.code === 'unpriced' ? t.onRequestBody : result.error || t.unavailable); if (response.status === 409) { setSlot(null); load(); } return; }
       if (result.id && result.payUrl) {
         try { localStorage.setItem(STORE, result.id); } catch {}
         setPay({ id: result.id, ref: result.ref, status: 'unpaid', service: offer.title, slug: offer.slug, start: slot, price: result.price || 0, paid: 0, hold: result.hold || 0, payUrl: result.payUrl }); setNow(Date.now());
@@ -123,13 +127,14 @@ export function BookingFlow({ locale, d }: { locale: string; d: Dictionary }) {
 
   return <div className="booking-flow booking-engine">
     <div>
-      <fieldset><legend className="eyebrow">{t.choose}</legend>{offers.map(item => { const info = services.find(service => service.slug === item.slug); return <label className={`booking-option ${item.slug === offer.slug ? 'selected' : ''}`} key={item.slug}><input type="radio" name="pathway" value={item.slug} checked={item.slug === offer.slug} onChange={() => setSelected(item.slug)}/><span><small>{item.minutes} {t.minutes}{item.price > 0 ? ` · ${money(item.price)} ${t.price}` : ''}</small><strong>{info?.title || item.title}</strong><span>{info?.description}</span></span><PointMark/></label>; })}</fieldset>
+      <fieldset><legend className="eyebrow">{t.choose}</legend>{offers.map(item => { const info = services.find(service => service.slug === item.slug); return <label className={`booking-option ${item.slug === offer.slug ? 'selected' : ''}`} key={item.slug}><input type="radio" name="pathway" value={item.slug} checked={item.slug === offer.slug} onChange={() => setSelected(item.slug)}/><span><small>{item.minutes} {t.minutes}{` · ${item.price > 0 ? `${money(item.price)} ${t.price}` : t.onRequest}`}</small><strong>{info?.title || item.title}</strong><span>{info?.description}</span></span><PointMark/></label>; })}</fieldset>
     </div>
     <div className="booking-summary">
       <Eyebrow>{t.pickTime}</Eyebrow>
       <h2>{detail?.title || offer.title}</h2>
       {detail && <p>{detail.detail}</p>}
-      {keys.length === 0 ? <p className="booking-status" role="status">{t.noSlots}</p> : <>
+      {offer.price > 0 && <p className="booking-price"><span>{t.sessionPrice}</span><strong>{money(offer.price)} {t.price}</strong><small>{t.priceTerms}</small></p>}
+      {!(offer.price > 0) ? <div className="booking-status booking-request"><strong>{t.onRequest}</strong><p>{t.onRequestBody}</p><Link className="pill primary" href={localPath(locale, '/contact')}>{t.helpCta} ↗</Link></div> : keys.length === 0 ? <p className="booking-status" role="status">{t.noSlots}</p> : <>
         <div className="booking-calendar">
           <div className="calendar-head"><button type="button" onClick={() => shift(-1)} disabled={!hasEarlier} aria-label={t.previous}>‹</button><strong aria-live="polite">{first.toLocaleDateString(dl, { month: 'long', year: 'numeric' })}</strong><button type="button" onClick={() => shift(1)} disabled={!hasLater} aria-label={t.nextMonth}>›</button></div>
           <div className="calendar-grid" role="group" aria-label={t.pickTime}>
@@ -152,10 +157,10 @@ export function BookingFlow({ locale, d }: { locale: string; d: Dictionary }) {
         <label className="booking-hp" aria-hidden="true">Website<input name="website" tabIndex={-1} autoComplete="off"/></label>
         <label className="checkbox-label"><input type="checkbox" name="consent" required/><span>{t.consent}</span></label>
         {error && <p role="alert" className="form-error">{error}</p>}
-        <button type="submit" className="action" disabled={state === 'sending'}><span>{state === 'sending' ? t.busy : offer.price > 0 ? `${t.payNow} · ${money(offer.price)} ${t.price}` : t.submit}</span><PointMark/></button>
+        <button type="submit" className="action" disabled={state === 'sending'}><span>{state === 'sending' ? t.busy : `${t.payNow} · ${money(offer.price)} ${t.price}`}</span><PointMark/></button>
       </form>}
       {error && slot === null && <p role="alert" className="form-error">{error}</p>}
-      <p className="form-note">{offer.price > 0 ? t.payNote : t.note}</p>
+      <p className="form-note">{t.payNote}</p>
     </div>
   </div>;
 }

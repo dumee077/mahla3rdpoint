@@ -82,7 +82,8 @@ export const en = {
     emailLabel: 'EMAIL', telegram: 'TELEGRAM', instagram: 'INSTAGRAM', direct: 'A direct line', required: 'All fields are required.',
   },
   booking: {
-    label: 'YOUR NEXT CHAPTER', title: 'Begin with\nwhat matters.', body: 'Choose the session that speaks to where you are now, then pick a time that suits you. Mahla confirms every request personally.',
+    label: 'YOUR NEXT CHAPTER', title: 'Begin with\nwhat matters.', body: 'Choose the session that fits where you are, pick a time that suits you and pay in USDT. Your session is confirmed as soon as the payment arrives.',
+    onRequest: 'Price on request', onRequestBody: 'This session is arranged directly with Mahla. Get in touch to book it.', sessionPrice: 'Session price', priceTerms: 'Paid in full in USDT at booking. Your session is confirmed once the payment arrives.',
     choose: '01 / CHOOSE YOUR SESSION', pickTime: '02 / CHOOSE A TIME', details: '03 / YOUR DETAILS',
     minutes: 'MIN SESSION', loading: 'Loading available times...', unavailable: 'Online booking is unavailable right now. Please contact Mahla directly.',
     noSlots: 'There are no open times at the moment. Please contact Mahla directly.', noSlotsDay: 'Choose a highlighted date to see open times.',

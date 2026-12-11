@@ -63,7 +63,8 @@ export const es: DeepPartial<Dictionary> = {
     emailLabel: 'CORREO', telegram: 'TELEGRAM', instagram: 'INSTAGRAM', direct: 'Una línea directa', required: 'Todos los campos son obligatorios.',
   },
   booking: {
-    label: 'TU PRÓXIMO CAPÍTULO', title: 'Empieza por\nlo que importa.', body: 'Elige la sesión que encaja con tu momento actual y luego un horario que te venga bien. Mahla confirma cada solicitud personalmente.',
+    label: 'TU PRÓXIMO CAPÍTULO', title: 'Empieza por\nlo que importa.', body: 'Elige la sesión que encaja con tu momento, escoge una hora y paga en USDT. Tu sesión queda confirmada en cuanto llega el pago.',
+    onRequest: 'Precio a consultar', onRequestBody: 'Esta sesión se organiza directamente con Mahla. Escríbele para reservarla.', sessionPrice: 'Precio de la sesión', priceTerms: 'Se paga por completo en USDT al reservar. Tu sesión queda confirmada cuando llega el pago.',
     choose: '01 / ELIGE TU SESIÓN', pickTime: '02 / ELIGE UN HORARIO', details: '03 / TUS DATOS',
     minutes: 'MIN', loading: 'Cargando horarios disponibles...', unavailable: 'La reserva en línea no está disponible ahora mismo. Contacta con Mahla directamente.',
     noSlots: 'No hay horarios disponibles por el momento. Contacta con Mahla directamente.', noSlotsDay: 'Elige una fecha resaltada para ver los horarios.',
