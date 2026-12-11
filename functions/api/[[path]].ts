@@ -9,7 +9,7 @@ interface KV {
   delete(key: string): Promise<void>;
   list(options: { prefix: string; cursor?: string }): Promise<{ keys: KVListKey[]; list_complete: boolean; cursor?: string }>;
 }
-// DVNET_HOST is the merchant's own DV.net domain, for example https://pay.example.com
+// DVNET_HOST is the merchant's own DV.net domain, for example https://pay.example.com, or cloud.dv.net for DV.net cloud
 interface Env { BOOKINGS: KV; ADMIN_PASSWORD?: string; SESSION_SECRET?: string; DVNET_HOST?: string; DVNET_API_KEY?: string; DVNET_WEBHOOK_SECRET?: string }
 interface Context { request: Request; env: Env }
 
