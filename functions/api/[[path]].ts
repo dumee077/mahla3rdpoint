@@ -1,5 +1,5 @@
 import { services } from '../../src/content/services.ts';
-import { bookableServices, defaultSettings, isPaidInFull, isTimezone, normaliseSettings, openSlots, safeEqual, signSession, verifySession, webhookSignature, type Busy, type Settings } from '../lib.ts';
+import { bookableServices, defaultSettings, isPaidInFull, hashPassword, isTimezone, memberTokenId, newSalt, normaliseSettings, openSlots, PASSWORD_MIN, safeEqual, signMember, signSession, validEmail, verifyMember, verifySession, webhookSignature, type Busy, type Settings } from '../lib.ts';
 
 // Minimal shapes of the Cloudflare runtime objects this file uses.
 interface KVListKey { name: string; metadata?: unknown }
@@ -16,7 +16,7 @@ interface Context { request: Request; env: Env }
 // unpaid: waiting for a USDT payment; the time is held only until `hold`.
 type Status = 'unpaid' | 'pending' | 'confirmed' | 'cancelled' | 'completed';
 // Summary kept in KV metadata so the whole list is one read. Notes live in the value.
-interface Summary { id: string; ref: string; service: string; start: number; minutes: number; status: Status; name: string; email: string; phone: string; timezone: string; created: number; price: number; paid: number; hold: number }
+interface Summary { id: string; ref: string; service: string; start: number; minutes: number; status: Status; name: string; email: string; phone: string; timezone: string; created: number; price: number; paid: number; hold: number; userId?: string }
 interface Payment { tx: string; key: string; amount: number; currency: string; at: number }
 interface Booking extends Summary { notes: string; adminNote: string; updated: number; payUrl: string; payments: Payment[] }
 
@@ -90,6 +90,7 @@ async function createBooking({ request, env }: Context) {
   if (active.filter(item => item.email === email).length >= 3) return fail(429, 'You already have several open requests. Please contact Mahla directly.');
   const busy: Busy = active.map(busyEntry);
   if (!openSlots(settings, service, busy, now).includes(start)) return fail(409, 'That time is no longer available. Please choose another.');
+  const member = await currentMember({ request, env });
   const id = crypto.randomUUID();
   const price = dvConfigured(env) ? settings.prices[service] || 0 : 0;
   let payUrl = '';
@@ -101,6 +102,7 @@ async function createBooking({ request, env }: Context) {
     id, ref: `M-${id.replace(/-/g, '').slice(0, 6).toUpperCase()}`, service, start, minutes: settings.durations[service], status: price > 0 ? 'unpaid' : 'pending',
     name, email, phone, timezone: isTimezone(data.timezone) ? data.timezone : 'UTC', created: now, updated: now, notes, adminNote: '',
     price, paid: 0, hold: price > 0 ? now + settings.paymentHoldMinutes * 60000 : 0, payUrl, payments: [],
+    ...(member ? { userId: member.id } : {}),
   };
   await saveBooking(env, booking);
   await rebuildBusy(env, summarise(booking));
@@ -182,6 +184,129 @@ async function dvWebhook({ request, env }: Context) {
   return ok();
 }
 
+// ---- Member accounts ------------------------------------------------------
+// user:<id> holds the account; email:<address> points at the id. Emails are not verified,
+// so a member only ever sees bookings made while signed in (linked by userId), never by email match.
+interface Member { id: string; name: string; email: string; phone: string; salt: string; hash: string; version: number; created: number; updated: number }
+const MEMBER_COOKIE = 'mahla_member';
+const MEMBER_DAYS = 30;
+const publicMember = ({ id, name, email, phone, created }: Member) => ({ id, name, email, phone, created });
+const memberCookie = (token: string, maxAge: number) => `${MEMBER_COOKIE}=${token}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=${maxAge}`;
+const err = (status: number, code: string, error: string) => json({ error, code }, status);
+async function saveMember(env: Env, member: Member) {
+  await env.BOOKINGS.put(`user:${member.id}`, JSON.stringify(member), { metadata: { id: member.id, name: member.name, email: member.email, created: member.created } });
+}
+async function currentMember({ request, env }: Context): Promise<Member | null> {
+  if (!env.SESSION_SECRET) return null;
+  const token = cookie(request, MEMBER_COOKIE);
+  const id = memberTokenId(token, Date.now());
+  if (!id) return null;
+  const member = (await env.BOOKINGS.get(`user:${id}`, 'json')) as Member | null;
+  return member && (await verifyMember(env.SESSION_SECRET, token, member.version, Date.now())) ? member : null;
+}
+async function startSession(env: Env, member: Member, status = 200) {
+  const token = await signMember(env.SESSION_SECRET!, member.id, member.version, Date.now() + MEMBER_DAYS * 86400000);
+  return json({ ok: true, user: publicMember(member) }, status, { 'Set-Cookie': memberCookie(token, MEMBER_DAYS * 86400) });
+}
+// Counts attempts per visitor address; returns true once the limit is reached.
+async function limited(env: Env, key: string, max: number) { return Number((await env.BOOKINGS.get(key, 'json')) || 0) >= max; }
+async function bump(env: Env, key: string, ttl: number) { await env.BOOKINGS.put(key, JSON.stringify(Number((await env.BOOKINGS.get(key, 'json')) || 0) + 1), { expirationTtl: ttl }); }
+async function memberBookings(env: Env, id: string) {
+  const mine = (await listBookings(env)).filter(item => item.userId === id).sort((a, b) => b.start - a.start).slice(0, 50);
+  const now = Date.now();
+  return Promise.all(mine.map(async item => {
+    const open = item.status === 'unpaid' && item.hold > now;
+    const payUrl = open ? ((await env.BOOKINGS.get(`booking:${item.id}`, 'json')) as Booking | null)?.payUrl || '' : '';
+    // An unpaid booking whose payment window closed no longer holds its time.
+    return { id: item.id, ref: item.ref, service: item.service, start: item.start, minutes: item.minutes, status: item.status === 'unpaid' && !open ? 'expired' : item.status, price: item.price || 0, paid: item.paid || 0, hold: item.hold || 0, payUrl };
+  }));
+}
+async function account(context: Context, parts: string[]) {
+  const { request, env } = context;
+  const method = request.method;
+  if (!env.SESSION_SECRET) return err(503, 'unavailable', 'Accounts are not available right now.');
+  const ip = request.headers.get('CF-Connecting-IP') || 'unknown';
+  const signedOut = { 'Set-Cookie': memberCookie('', 0) };
+
+  if (parts[0] === 'register' && method === 'POST') {
+    const data = await body(request);
+    if (!data) return err(400, 'invalid', 'Invalid request.');
+    if (text(data.website, 200)) return err(400, 'invalid', 'Invalid request.'); // honeypot
+    const name = text(data.name, 60), email = text(data.email, 120).toLowerCase(), password = typeof data.password === 'string' ? data.password : '';
+    if (name.length < 2) return err(400, 'name', 'Please enter your name.');
+    if (!validEmail(email)) return err(400, 'email', 'Please enter a valid email address.');
+    if (password.length < PASSWORD_MIN || password.length > 200) return err(400, 'weak', `Please choose a password of at least ${PASSWORD_MIN} characters.`);
+    if (await limited(env, `signup:${ip}`, 5)) return err(429, 'rate', 'Too many attempts. Please try again later.');
+    if (await env.BOOKINGS.get(`email:${email}`, 'json')) return err(409, 'exists', 'An account with this email already exists. Please sign in.');
+    await bump(env, `signup:${ip}`, 3600);
+    const salt = newSalt(), now = Date.now();
+    const member: Member = { id: crypto.randomUUID(), name, email, phone: text(data.phone, 30), salt, hash: await hashPassword(password, salt), version: 1, created: now, updated: now };
+    await saveMember(env, member);
+    await env.BOOKINGS.put(`email:${email}`, JSON.stringify(member.id));
+    return startSession(env, member, 201);
+  }
+  if (parts[0] === 'login' && method === 'POST') {
+    const key = `member-fail:${ip}`;
+    if (await limited(env, key, 8)) return err(429, 'rate', 'Too many attempts. Try again in 15 minutes.');
+    const data = await body(request);
+    const email = text(data?.email, 120).toLowerCase(), password = typeof data?.password === 'string' ? data.password.slice(0, 200) : '';
+    const id = validEmail(email) ? ((await env.BOOKINGS.get(`email:${email}`, 'json')) as string | null) : null;
+    const member = id ? ((await env.BOOKINGS.get(`user:${id}`, 'json')) as Member | null) : null;
+    // Hash even when there is no such account, so the response time does not reveal which emails exist.
+    const hash = await hashPassword(password, member?.salt || '00000000000000000000000000000000');
+    if (!member || !safeEqual(hash, member.hash)) { await bump(env, key, 900); return err(401, 'credentials', 'The email or password is not correct.'); }
+    return startSession(env, member);
+  }
+  if (parts[0] === 'logout' && method === 'POST') return json({ ok: true }, 200, signedOut);
+
+  const member = await currentMember(context);
+  if (!member) return json({ error: 'Please sign in.', code: 'auth' }, 401, signedOut);
+  if (parts[0] === 'me' && method === 'GET') return json({ user: publicMember(member), bookings: await memberBookings(env, member.id) });
+  if (parts[0] === 'profile' && method === 'PATCH') {
+    const data = await body(request);
+    if (!data) return err(400, 'invalid', 'Invalid request.');
+    const name = text(data.name, 60);
+    if (name.length < 2) return err(400, 'name', 'Please enter your name.');
+    member.name = name; member.phone = text(data.phone, 30); member.updated = Date.now();
+    await saveMember(env, member);
+    return json({ ok: true, user: publicMember(member) });
+  }
+  if ((parts[0] === 'password' && method === 'POST') || (parts[0] === 'delete' && method === 'POST')) {
+    const key = `member-fail:${ip}`;
+    if (await limited(env, key, 8)) return err(429, 'rate', 'Too many attempts. Try again in 15 minutes.');
+    const data = await body(request);
+    const current = typeof data?.current === 'string' ? data.current.slice(0, 200) : '';
+    if (!safeEqual(await hashPassword(current, member.salt), member.hash)) { await bump(env, key, 900); return err(401, 'current', 'Your current password is not correct.'); }
+    if (parts[0] === 'delete') {
+      // Bookings stay with Mahla (they are appointments), but lose the link to the account.
+      for (const item of (await listBookings(env)).filter(entry => entry.userId === member.id)) {
+        const booking = (await env.BOOKINGS.get(`booking:${item.id}`, 'json')) as Booking | null;
+        if (booking) { delete booking.userId; await saveBooking(env, booking); }
+      }
+      await env.BOOKINGS.delete(`email:${member.email}`);
+      await env.BOOKINGS.delete(`user:${member.id}`);
+      return json({ ok: true }, 200, signedOut);
+    }
+    const next = typeof data?.next === 'string' ? data.next : '';
+    if (next.length < PASSWORD_MIN || next.length > 200) return err(400, 'weak', `Please choose a password of at least ${PASSWORD_MIN} characters.`);
+    member.salt = newSalt(); member.hash = await hashPassword(next, member.salt); member.version += 1; member.updated = Date.now();
+    await saveMember(env, member);
+    return startSession(env, member);
+  }
+  // A member can cancel their own upcoming session.
+  if (parts[0] === 'bookings' && parts[2] === 'cancel' && method === 'POST' && /^[0-9a-f-]{36}$/.test(parts[1] || '')) {
+    const booking = (await env.BOOKINGS.get(`booking:${parts[1]}`, 'json')) as Booking | null;
+    if (!booking || booking.userId !== member.id) return err(404, 'missing', 'Booking not found.');
+    if (!['unpaid', 'pending', 'confirmed'].includes(booking.status) || booking.start <= Date.now()) return err(409, 'closed', 'This booking can no longer be cancelled here. Please contact Mahla.');
+    booking.status = 'cancelled'; booking.updated = Date.now();
+    booking.adminNote = `${booking.adminNote ? `${booking.adminNote}\n` : ''}Cancelled by the client from their account${booking.paid ? ` (paid ${booking.paid} USDT, refund to arrange)` : ''}.`;
+    await saveBooking(env, booking);
+    await rebuildBusy(env, summarise(booking));
+    return json({ ok: true, bookings: await memberBookings(env, member.id) });
+  }
+  return err(404, 'missing', 'Not found.');
+}
+
 async function login({ request, env }: Context) {
   if (!env.ADMIN_PASSWORD || !env.SESSION_SECRET) return fail(503, 'Admin access is not configured.');
   const ip = request.headers.get('CF-Connecting-IP') || 'unknown';
@@ -215,6 +340,37 @@ async function admin(context: Context, parts: string[]) {
       await env.BOOKINGS.put('settings', JSON.stringify(settings));
       return json({ settings, payments: dvConfigured(env) });
     }
+  }
+  if (parts[0] === 'members') {
+    if (!parts[1] && method === 'GET') {
+      const members: unknown[] = [];
+      let cursor: string | undefined;
+      do {
+        const page = await env.BOOKINGS.list({ prefix: 'user:', cursor });
+        for (const key of page.keys) if (key.metadata) members.push(key.metadata);
+        cursor = page.list_complete ? undefined : page.cursor;
+      } while (cursor);
+      return json({ members });
+    }
+    const member = /^[0-9a-f-]{36}$/.test(parts[1] || '') ? ((await env.BOOKINGS.get(`user:${parts[1]}`, 'json')) as Member | null) : null;
+    if (!member) return fail(404, 'Member not found.');
+    // Reset: set a temporary password to pass on to the member; signs them out everywhere.
+    if (parts[2] === 'password' && method === 'POST') {
+      const temporary = [...crypto.getRandomValues(new Uint8Array(9))].map(byte => 'abcdefghjkmnpqrstuvwxyz23456789'[byte % 31]).join('').replace(/(.{3})(.{3})/, '$1-$2-');
+      member.salt = newSalt(); member.hash = await hashPassword(temporary, member.salt); member.version += 1; member.updated = Date.now();
+      await saveMember(env, member);
+      return json({ ok: true, password: temporary });
+    }
+    if (!parts[2] && method === 'DELETE') {
+      for (const item of (await listBookings(env)).filter(entry => entry.userId === member.id)) {
+        const booking = (await env.BOOKINGS.get(`booking:${item.id}`, 'json')) as Booking | null;
+        if (booking) { delete booking.userId; await saveBooking(env, booking); }
+      }
+      await env.BOOKINGS.delete(`email:${member.email}`);
+      await env.BOOKINGS.delete(`user:${member.id}`);
+      return json({ ok: true });
+    }
+    return fail(404, 'Not found.');
   }
   if (parts[0] === 'bookings') {
     if (!parts[1] && method === 'GET') return json({ bookings: (await listBookings(env)).sort((a, b) => a.start - b.start) });
@@ -253,6 +409,7 @@ export async function onRequest(context: Context): Promise<Response> {
     const method = request.method;
     if (method !== 'GET' && !sameOrigin(request)) return fail(403, 'Cross-site request blocked.');
     if (parts[0] === 'admin') return admin(context, parts.slice(1));
+    if (parts[0] === 'account') return account(context, parts.slice(1));
     if (parts[0] === 'booking' && parts[1] === 'slots' && method === 'GET') {
       const settings = await readSettings(env);
       const busy = await readBusy(env);

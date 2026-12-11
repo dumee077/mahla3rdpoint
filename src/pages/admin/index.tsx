@@ -28,7 +28,7 @@ const when = (ms: number, timeZone?: string) => new Date(ms).toLocaleString([], 
 
 export default function Admin() {
   const [auth, setAuth] = useState<'checking' | 'out' | 'in'>('checking');
-  const [tab, setTab] = useState<'bookings' | 'availability'>('bookings');
+  const [tab, setTab] = useState<'bookings' | 'availability' | 'members'>('bookings');
   useEffect(() => { api('me').then(() => setAuth('in')).catch(() => setAuth('out')); }, []);
   const signOut = useCallback(() => { api('logout', { method: 'POST' }).catch(() => {}).finally(() => setAuth('out')); }, []);
   const expired = useCallback((error: unknown) => { if (error instanceof Unauthorised) { setAuth('out'); return true; } return false; }, []);
@@ -39,8 +39,8 @@ export default function Admin() {
       {auth === 'checking' && <p role="status">Loading...</p>}
       {auth === 'out' && <Login onDone={() => setAuth('in')}/>}
       {auth === 'in' && <>
-        <nav className="admin-tabs" aria-label="Sections">{(['bookings', 'availability'] as const).map(name => <button type="button" key={name} className={tab === name ? 'selected' : ''} aria-current={tab === name ? 'page' : undefined} onClick={() => setTab(name)}>{name === 'bookings' ? 'Bookings' : 'Availability'}</button>)}</nav>
-        {tab === 'bookings' ? <Bookings expired={expired}/> : <Availability expired={expired}/>}
+        <nav className="admin-tabs" aria-label="Sections">{(['bookings', 'availability', 'members'] as const).map(name => <button type="button" key={name} className={tab === name ? 'selected' : ''} aria-current={tab === name ? 'page' : undefined} onClick={() => setTab(name)}>{name === 'bookings' ? 'Bookings' : name === 'availability' ? 'Availability' : 'Members'}</button>)}</nav>
+        {tab === 'bookings' ? <Bookings expired={expired}/> : tab === 'availability' ? <Availability expired={expired}/> : <Members expired={expired}/>}
       </>}
     </main>
   </div>;
@@ -57,6 +57,36 @@ function Login({ onDone }: { onDone: () => void }) {
   return <form className="admin-card admin-login" onSubmit={submit}><h1>Sign in</h1><p>Enter the admin password to manage bookings.</p><label>Password<input name="password" type="password" autoComplete="current-password" required autoFocus/></label>{error && <p role="alert" className="form-error">{error}</p>}<button className="admin-button" disabled={busy}>{busy ? 'Signing in...' : 'Sign in'}</button></form>;
 }
 
+interface MemberRow { id: string; name: string; email: string; created: number }
+// People who created an account on the site. A reset gives a temporary password to pass on to them.
+function Members({ expired }: { expired: (error: unknown) => boolean }) {
+  const [list, setList] = useState<MemberRow[] | null>(null);
+  const [error, setError] = useState(''); const [busy, setBusy] = useState('');
+  const [temporary, setTemporary] = useState<{ id: string; password: string } | null>(null);
+  const fail = (e: unknown) => { if (!expired(e)) setError((e as Error).message); };
+  useEffect(() => { api<{ members: MemberRow[] }>('members').then(data => setList(data.members.sort((a, b) => b.created - a.created))).catch(fail); }, []);
+  async function reset(member: MemberRow) {
+    if (!window.confirm(`Set a new temporary password for ${member.email}? Their current password stops working.`)) return;
+    setBusy(member.id); setError('');
+    try { setTemporary({ id: member.id, password: (await api<{ password: string }>(`members/${member.id}/password`, { method: 'POST' })).password }); } catch (e) { fail(e); }
+    setBusy('');
+  }
+  async function remove(member: MemberRow) {
+    if (!window.confirm(`Delete the account for ${member.email}? Their bookings are kept.`)) return;
+    setBusy(member.id); setError('');
+    try { await api(`members/${member.id}`, { method: 'DELETE' }); setList(current => (current || []).filter(item => item.id !== member.id)); } catch (e) { fail(e); }
+    setBusy('');
+  }
+  return <section className="admin-card">
+    <h2>Members{list ? ` (${list.length})` : ''}</h2>
+    {error && <p className="admin-error" role="alert">{error}</p>}
+    {!list ? <p role="status">Loading...</p> : list.length === 0 ? <p>No one has created an account yet.</p> : <ul className="member-rows">{list.map(member => <li key={member.id}>
+      <div><strong>{member.name}</strong><a href={`mailto:${member.email}`}>{member.email}</a><small>Joined {new Date(member.created).toLocaleDateString([], { day: 'numeric', month: 'short', year: 'numeric' })}</small>
+        {temporary?.id === member.id && <p className="member-temp">Temporary password: <code>{temporary.password}</code><br/>Send this to the member. It is shown only once.</p>}</div>
+      <div className="member-row-actions"><button type="button" className="admin-button quiet" disabled={busy === member.id} onClick={() => reset(member)}>Reset password</button><button type="button" className="admin-button quiet danger" disabled={busy === member.id} onClick={() => remove(member)}>Delete</button></div>
+    </li>)}</ul>}
+  </section>;
+}
 function Bookings({ expired }: { expired: (error: unknown) => boolean }) {
   const [list, setList] = useState<Booking[] | null>(null);
   const [filter, setFilter] = useState<Filter>('upcoming');

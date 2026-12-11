@@ -16,8 +16,8 @@ function clip(text: string, max = 158) {
   for (const sentence of sentences) { if ((out + sentence).length > max) break; out += sentence; }
   return out.trim() || `${text.slice(0, text.lastIndexOf(' ', max - 3))}...`;
 }
-const staticPaths = ['', 'method', 'work-with-mahla', 'about', 'contact', 'booking', 'academy', 'birth-chart', 'journal', 'privacy', 'terms', 'sign-in', 'portal'];
-const hidden = new Set(['sign-in', 'portal']);
+const staticPaths = ['', 'method', 'work-with-mahla', 'about', 'contact', 'booking', 'academy', 'birth-chart', 'journal', 'privacy', 'terms', 'sign-in', 'sign-up', 'portal'];
+const hidden = new Set(['sign-in', 'sign-up', 'portal']);
 
 export const routePaths = [...staticPaths, ...services.map(item => `services/${item.slug}`), ...articles.map(item => `journal/${item.slug}`)];
 export const sitemapPaths = routePaths.filter(path => !hidden.has(path));

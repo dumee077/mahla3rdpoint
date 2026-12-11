@@ -57,3 +57,21 @@ test('webhook signature is sha256 of body plus secret', async () => {
   assert.equal(await webhookSignature('{"a":1}', 'secret'), '95c28504456d6b33d318930a54f904d648bc8aa88448003ecc99a03838c99c5d');
   assert.notEqual(await webhookSignature('{"a":1}', 'secret'), await webhookSignature('{"a":2}', 'secret'));
 });
+
+test('member passwords hash with a salt and sessions end when the password changes', async () => {
+  const { hashPassword, newSalt, signMember, verifyMember, memberTokenId } = await import('../functions/lib.ts');
+  const salt = newSalt();
+  const hash = await hashPassword('correct horse', salt);
+  assert.match(hash, /^[0-9a-f]{64}$/);
+  assert.equal(await hashPassword('correct horse', salt), hash);
+  assert.notEqual(await hashPassword('correct horse', newSalt()), hash);
+  assert.notEqual(await hashPassword('wrong horse', salt), hash);
+  const id = '123e4567-e89b-42d3-a456-426614174000', now = Date.now();
+  const token = await signMember('secret', id, 1, now + 1000);
+  assert.equal(memberTokenId(token, now), id);
+  assert.equal(await verifyMember('secret', token, 1, now), true);
+  assert.equal(await verifyMember('secret', token, 2, now), false); // password changed
+  assert.equal(await verifyMember('other', token, 1, now), false);
+  assert.equal(await verifyMember('secret', token, 1, now + 2000), false); // expired
+  assert.equal(await verifyMember('secret', token.replace(id, id.replace('1', '2')), 1, now), false);
+});

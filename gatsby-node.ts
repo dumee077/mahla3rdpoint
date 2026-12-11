@@ -33,7 +33,7 @@ export const onPostBuild: GatsbyNode['onPostBuild'] = () => {
     ? `User-agent: *\nAllow: /\nDisallow: /api/\n\nSitemap: ${siteUrl}/sitemap.xml\n`
     : 'User-agent: *\nDisallow: /\n');
   out('_redirects', [
-    ...['contact', 'about', 'method', 'booking', 'birth-chart', 'work-with-mahla', 'academy', 'journal', 'privacy', 'terms', 'portal', 'sign-in'].map(p => `/${p} /en/${p}/ 301`),
+    ...['contact', 'about', 'method', 'booking', 'birth-chart', 'work-with-mahla', 'academy', 'journal', 'privacy', 'terms', 'portal', 'sign-in', 'sign-up'].map(p => `/${p} /en/${p}/ 301`),
     '/articles/what-is-the-3rd-point /en/journal/a-position-beyond-duality/ 301',
     '/articles/quantum-scheduling-lunar-cycles /en/journal/a-different-relationship-with-timing/ 301',
     '/articles/what-is-the-matrix /en/journal/recognising-the-pattern/ 301',

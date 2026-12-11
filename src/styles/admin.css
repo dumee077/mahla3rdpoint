@@ -70,3 +70,10 @@
   .week-row{flex-wrap:wrap}.admin-button.danger{margin-inline-start:0}
   .admin-save .admin-button{width:100%}
 }
+.member-rows{list-style:none;padding:0;margin:0}
+.member-rows li{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:12px 20px;padding-block:14px;border-bottom:1px solid #e6e1ea}
+.member-rows li>div:first-child{display:flex;flex-direction:column;gap:3px;min-width:0;overflow-wrap:anywhere}
+.member-rows small{color:var(--muted);font-size:12px}
+.member-row-actions{display:flex;gap:8px}
+.member-temp{margin-top:8px;background:#f6e8cf;border-radius:10px;padding:10px 12px;font-size:14px;line-height:1.6}
+.member-temp code{font-size:16px;font-weight:600;user-select:all}

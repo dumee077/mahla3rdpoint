@@ -142,3 +142,29 @@ export async function webhookSignature(rawBody: string, secret: string) {
 }
 // A payment counts as complete within 1% of the price, to allow for rate rounding.
 export const isPaidInFull = (paid: number, price: number) => price > 0 && paid >= price * 0.99;
+
+// ---- Member accounts ------------------------------------------------------
+const hex = (bytes: Uint8Array) => [...bytes].map(byte => byte.toString(16).padStart(2, '0')).join('');
+const unhex = (value: string) => new Uint8Array((value.match(/../g) || []).map(pair => parseInt(pair, 16)));
+export const PASSWORD_MIN = 8;
+export const validEmail = (email: string) => /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email) && email.length <= 120;
+export function newSalt() { return hex(crypto.getRandomValues(new Uint8Array(16))); }
+// PBKDF2-SHA256, 100,000 rounds (the most the Workers runtime allows).
+export async function hashPassword(password: string, salt: string) {
+  const key = await crypto.subtle.importKey('raw', encoder.encode(password), 'PBKDF2', false, ['deriveBits']);
+  return hex(new Uint8Array(await crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt: unhex(salt), iterations: 100000 }, key, 256)));
+}
+// Member session: "<userId>.<expires>.<signature>". The signature covers the password version,
+// so changing the password signs every other device out.
+export async function signMember(secret: string, id: string, version: number, expires: number) {
+  return `${id}.${expires}.${await hmac(secret, `member:${id}:${version}:${expires}`)}`;
+}
+export function memberTokenId(token: string | undefined, now: number) {
+  const [id, expires, signature] = (token || '').split('.');
+  return id && signature && /^[0-9a-f-]{36}$/.test(id) && Number(expires) > now ? id : '';
+}
+export async function verifyMember(secret: string, token: string | undefined, version: number, now: number) {
+  const [id, expires, signature] = (token || '').split('.');
+  if (!memberTokenId(token, now)) return false;
+  return safeEqual(signature, await hmac(secret, `member:${id}:${version}:${expires}`));
+}

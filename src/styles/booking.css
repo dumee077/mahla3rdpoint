@@ -28,7 +28,7 @@
 .booking-form input[type=checkbox]{accent-color:#8b739d;width:18px;height:18px;flex-shrink:0}
 .booking-form .action{margin-top:12px}
 .booking-form .action:disabled{opacity:.6}
-.booking-hp{position:absolute!important;left:-9999px;width:1px;height:1px;overflow:hidden}
+.booking-hp{position:absolute!important;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 .booking-done{max-width:760px;background:linear-gradient(135deg,#ede5f4,#eee9e2);border:1px solid #fff;border-radius:24px;padding:clamp(26px,5vw,56px)}
 .booking-done h2{font-family:var(--serif);font-size:clamp(36px,5vw,56px);margin-block:22px 18px}
 .booking-done dl{margin:28px 0 14px;border-top:1px solid var(--line)}

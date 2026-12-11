@@ -32,6 +32,8 @@ export function BookingFlow({ locale, d }: { locale: string; d: Dictionary }) {
   const [timezone, setTimezone] = useState('');
   const [pay, setPay] = useState<Pay | null>(null);
   const [now, setNow] = useState(() => Date.now());
+  // Signed-in members get their details filled in, and the booking is linked to their account.
+  const [member, setMember] = useState<{ name: string; email: string; phone: string } | null>(null);
 
   async function load() {
     try {
@@ -44,6 +46,7 @@ export function BookingFlow({ locale, d }: { locale: string; d: Dictionary }) {
     const requested = new URLSearchParams(window.location.search).get('service');
     if (requested) setSelected(requested);
     setTimezone(Intl.DateTimeFormat().resolvedOptions().timeZone);
+    fetch('/api/account/me').then(response => (response.ok ? response.json() : null)).then(result => result?.user && setMember(result.user)).catch(() => {});
     load();
     // Returning from the payment page: pick the reservation back up.
     try { const saved = localStorage.getItem(STORE); if (saved) refresh(saved); } catch {}
@@ -142,9 +145,9 @@ export function BookingFlow({ locale, d }: { locale: string; d: Dictionary }) {
       {slot !== null && <form className="booking-form" onSubmit={submit}>
         <Eyebrow>{t.details}</Eyebrow>
         <p className="booking-chosen"><span>{dateLabel(slot)}, {timeLabel(slot)}</span><button type="button" className="text-button" onClick={() => setSlot(null)}>{t.change}</button></p>
-        <label>{t.name}<input name="name" autoComplete="name" required minLength={2} maxLength={60}/></label>
-        <label>{t.email}<input name="email" type="email" autoComplete="email" required maxLength={120}/></label>
-        <label>{t.phone}<input name="phone" type="tel" autoComplete="tel" maxLength={30}/></label>
+        <label>{t.name}<input name="name" key={member?.email} defaultValue={member?.name} autoComplete="name" required minLength={2} maxLength={60}/></label>
+        <label>{t.email}<input name="email" type="email" key={member?.email} defaultValue={member?.email} autoComplete="email" required maxLength={120}/></label>
+        <label>{t.phone}<input name="phone" type="tel" key={member?.email} defaultValue={member?.phone} autoComplete="tel" maxLength={30}/></label>
         <label>{t.notes}<textarea name="notes" rows={4} maxLength={1500}/></label>
         <label className="booking-hp" aria-hidden="true">Website<input name="website" tabIndex={-1} autoComplete="off"/></label>
         <label className="checkbox-label"><input type="checkbox" name="consent" required/><span>{t.consent}</span></label>

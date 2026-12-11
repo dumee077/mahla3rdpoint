@@ -46,6 +46,16 @@ Then redeploy. Changing `SESSION_SECRET` the same way signs everyone out.
 - For local work, create `.dev.vars` with `ADMIN_PASSWORD` and `SESSION_SECRET`, then run `npm run preview`.
 - No emails are sent and no payment is taken. KV is eventually consistent, so two visitors requesting the same time within the same few seconds could both be accepted; both would show in the dashboard before anything is confirmed.
 
+## Member accounts
+
+Visitors can create an account at `/<locale>/sign-up/`, sign in at `/<locale>/sign-in/` and use their space at `/<locale>/portal/`.
+
+- API: `/api/account/{register,login,logout,me,profile,password,delete}` and `/api/account/bookings/<id>/cancel`.
+- Storage (same KV namespace): `user:<id>` for the account, `email:<address>` pointing at the id.
+- Passwords are stored as salted PBKDF2-SHA256 hashes. Sessions are a signed, HttpOnly cookie (`mahla_member`, 30 days) that stops working when the password changes.
+- A booking made while signed in is linked to the account. Emails are not verified, so bookings are never matched to an account by email alone.
+- There is no email sending, so there is no self-service password reset. The admin dashboard has a Members tab where Mahla can issue a temporary password or delete an account.
+
 ## USDT payments (DV.net)
 
 When a session has a price (dashboard, Availability, "Prices and payment") and the three `DVNET_*` secrets are set, a booking is created as `unpaid`, the visitor is sent to the DV.net payment page, and the time is held for the payment window. DV.net then calls the webhook and the booking confirms itself once the full amount has arrived.

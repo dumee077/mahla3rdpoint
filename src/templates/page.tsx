@@ -6,8 +6,8 @@ import { pageSeo, pageTitle, pageUrl, siteName } from '@/lib/seo';
 import { Layout } from '@/components/layout';
 import { Seo } from '@/components/seo';
 import { Home } from '@/components/home';
-import { SignInPage } from '@/components/sign-in';
-import { SpacePreview } from '@/components/space-preview';
+import { AuthPage } from '@/components/sign-in';
+import { MemberSpace } from '@/components/space-preview';
 import { AboutPage, AcademyPage, ArticlePage, BookingPage, ChartPage, ContactPage, JournalPage, LegalPage, MethodPage, ServicePage, WorkPage } from '@/components/pages';
 
 type Context = { locale: string; route: string };
@@ -29,8 +29,9 @@ export default function MarketingPage({ pageContext: { locale, route: path } }: 
     case 'booking': content = <BookingPage {...props}/>; break;
     case 'academy': content = <AcademyPage {...props}/>; break;
     case 'birth-chart': content = <ChartPage {...props}/>; break;
-    case 'sign-in': content = <SignInPage {...props}/>; break;
-    case 'portal': content = <SpacePreview {...props}/>; break;
+    case 'sign-in': content = <AuthPage {...props} mode="sign-in"/>; break;
+    case 'sign-up': content = <AuthPage {...props} mode="sign-up"/>; break;
+    case 'portal': content = <MemberSpace {...props}/>; break;
     case 'journal': content = <JournalPage {...props}/>; break;
     case 'privacy': content = <LegalPage {...props} kind="privacy"/>; break;
     case 'terms': content = <LegalPage {...props} kind="terms"/>; break;
