@@ -16,6 +16,8 @@ const filters = ['upcoming', 'pending', 'unpaid', 'confirmed', 'past', 'cancelle
 const statusLabel = (b: Booking, now: number) => (b.status === 'unpaid' ? ((b.hold || 0) > now ? 'awaiting payment' : 'payment expired') : b.status);
 type Filter = typeof filters[number];
 
+const tabs = ['bookings', 'availability', 'members', 'classes', 'messages'] as const;
+type Tab = typeof tabs[number];
 class Unauthorised extends Error {}
 async function api<T>(path: string, init?: RequestInit): Promise<T> {
   const response = await fetch(`/api/admin/${path}`, { credentials: 'same-origin', ...init, headers: init?.body ? { 'Content-Type': 'application/json' } : undefined });
@@ -28,7 +30,7 @@ const when = (ms: number, timeZone?: string) => new Date(ms).toLocaleString([], 
 
 export default function Admin() {
   const [auth, setAuth] = useState<'checking' | 'out' | 'in'>('checking');
-  const [tab, setTab] = useState<'bookings' | 'availability' | 'members'>('bookings');
+  const [tab, setTab] = useState<Tab>('bookings');
   useEffect(() => { api('me').then(() => setAuth('in')).catch(() => setAuth('out')); }, []);
   const signOut = useCallback(() => { api('logout', { method: 'POST' }).catch(() => {}).finally(() => setAuth('out')); }, []);
   const expired = useCallback((error: unknown) => { if (error instanceof Unauthorised) { setAuth('out'); return true; } return false; }, []);
@@ -39,8 +41,8 @@ export default function Admin() {
       {auth === 'checking' && <p role="status">Loading...</p>}
       {auth === 'out' && <Login onDone={() => setAuth('in')}/>}
       {auth === 'in' && <>
-        <nav className="admin-tabs" aria-label="Sections">{(['bookings', 'availability', 'members'] as const).map(name => <button type="button" key={name} className={tab === name ? 'selected' : ''} aria-current={tab === name ? 'page' : undefined} onClick={() => setTab(name)}>{name === 'bookings' ? 'Bookings' : name === 'availability' ? 'Availability' : 'Members'}</button>)}</nav>
-        {tab === 'bookings' ? <Bookings expired={expired}/> : tab === 'availability' ? <Availability expired={expired}/> : <Members expired={expired}/>}
+        <nav className="admin-tabs" aria-label="Sections">{tabs.map(name => <button type="button" key={name} className={tab === name ? 'selected' : ''} aria-current={tab === name ? 'page' : undefined} onClick={() => setTab(name)}>{name[0].toUpperCase() + name.slice(1)}</button>)}</nav>
+        {tab === 'bookings' ? <Bookings expired={expired}/> : tab === 'availability' ? <Availability expired={expired}/> : tab === 'members' ? <Members expired={expired}/> : tab === 'classes' ? <Classes expired={expired}/> : <Messages expired={expired}/>}
       </>}
     </main>
   </div>;
@@ -57,6 +59,67 @@ function Login({ onDone }: { onDone: () => void }) {
   return <form className="admin-card admin-login" onSubmit={submit}><h1>Sign in</h1><p>Enter the admin password to manage bookings.</p><label>Password<input name="password" type="password" autoComplete="current-password" required autoFocus/></label>{error && <p role="alert" className="form-error">{error}</p>}<button className="admin-button" disabled={busy}>{busy ? 'Signing in...' : 'Sign in'}</button></form>;
 }
 
+interface Enrolment { userId: string; name: string; email: string; at: number; status: 'requested' | 'accepted' | 'declined' }
+interface Course { id: string; title: string; summary: string; when: string; price: string; link: string; open: boolean; enrolments: Enrolment[] }
+// Classes shown in the member space. Members ask for a place; accepting them reveals the joining link.
+function Classes({ expired }: { expired: (error: unknown) => boolean }) {
+  const [list, setList] = useState<Course[] | null>(null);
+  const [editing, setEditing] = useState<string | null>(null); // class id, or 'new'
+  const [error, setError] = useState(''); const [busy, setBusy] = useState(false);
+  const run = async (path: string, init?: RequestInit) => {
+    setBusy(true); setError('');
+    try { setList((await api<{ classes: Course[] }>(path, init)).classes); setBusy(false); return true; }
+    catch (e) { if (!expired(e)) setError((e as Error).message); setBusy(false); return false; }
+  };
+  useEffect(() => { run('classes'); }, []);
+  async function save(event: FormEvent<HTMLFormElement>, id: string) {
+    event.preventDefault();
+    const form = new FormData(event.currentTarget);
+    const data = { title: form.get('title'), summary: form.get('summary'), when: form.get('when'), price: form.get('price'), link: form.get('link'), open: form.get('open') === 'on' };
+    if (await run(id === 'new' ? 'classes' : `classes/${id}`, { method: id === 'new' ? 'POST' : 'PATCH', body: JSON.stringify(data) })) setEditing(null);
+  }
+  const form = (course?: Course) => <form className="class-form" onSubmit={event => save(event, course?.id || 'new')}>
+    <label>Title<input name="title" defaultValue={course?.title} required minLength={2} maxLength={100}/></label>
+    <label>Description<textarea name="summary" defaultValue={course?.summary} rows={4} maxLength={1000}/></label>
+    <label>When (shown as written, e.g. "Saturdays from 10 January, 6 pm Tehran time")<input name="when" defaultValue={course?.when} maxLength={120}/></label>
+    <label>Price (shown as written)<input name="price" defaultValue={course?.price} maxLength={60}/></label>
+    <label>Joining link (https, shown only to accepted members)<input name="link" type="url" defaultValue={course?.link} maxLength={300} placeholder="https://"/></label>
+    <label className="checkbox-label"><input type="checkbox" name="open" defaultChecked={course ? course.open : true}/><span>Open to new requests</span></label>
+    <div className="member-row-actions"><button className="admin-button" type="submit" disabled={busy}>Save</button><button type="button" className="admin-button quiet" onClick={() => setEditing(null)}>Cancel</button></div>
+  </form>;
+  return <section className="admin-card">
+    <h2>Classes</h2>
+    {error && <p className="admin-error" role="alert">{error}</p>}
+    {editing === 'new' ? form() : <button type="button" className="admin-button" onClick={() => setEditing('new')}>Add a class</button>}
+    {!list ? <p role="status">Loading...</p> : list.length === 0 ? <p>No classes yet. Add one and it appears in every member's space.</p> : <ul className="member-rows class-rows">{list.map(course => <li key={course.id}>
+      {editing === course.id ? form(course) : <>
+        <div><strong>{course.title}</strong><small>{[course.when, course.price, course.open ? 'Open' : 'Closed to new requests', course.link ? 'Link set' : 'No joining link yet'].filter(Boolean).join(' · ')}</small></div>
+        <div className="member-row-actions"><button type="button" className="admin-button quiet" onClick={() => setEditing(course.id)}>Edit</button><button type="button" className="admin-button quiet danger" disabled={busy} onClick={() => window.confirm(`Delete "${course.title}" and its requests?`) && run(`classes/${course.id}`, { method: 'DELETE' })}>Delete</button></div>
+        <ul className="enrolments">{course.enrolments.length === 0 ? <li><small>No requests yet.</small></li> : course.enrolments.map(entry => <li key={entry.userId}>
+          <span><strong>{entry.name}</strong> <a href={`mailto:${entry.email}`}>{entry.email}</a> <small>{new Date(entry.at).toLocaleDateString([], { day: 'numeric', month: 'short' })}</small></span>
+          <span className={`status ${entry.status === 'accepted' ? 'confirmed' : entry.status === 'declined' ? 'cancelled' : 'pending'}`}>{entry.status}</span>
+          <span className="member-row-actions">{(['accepted', 'declined'] as const).filter(status => status !== entry.status).map(status => <button type="button" key={status} className="admin-button quiet" disabled={busy} onClick={() => run(`classes/${course.id}/enrolments/${entry.userId}`, { method: 'PATCH', body: JSON.stringify({ status }) })}>{status === 'accepted' ? 'Accept' : 'Decline'}</button>)}</span>
+        </li>)}</ul>
+      </>}
+    </li>)}</ul>}
+  </section>;
+}
+interface Note { id: string; name: string; email: string; subject: string; message: string; at: number; read: boolean }
+// Messages sent from the Support tab of the member space. Replies go by email.
+function Messages({ expired }: { expired: (error: unknown) => boolean }) {
+  const [list, setList] = useState<Note[] | null>(null);
+  const [error, setError] = useState('');
+  const run = (path: string, init?: RequestInit) => api<{ messages: Note[] }>(path, init).then(data => setList(data.messages)).catch(e => { if (!expired(e)) setError((e as Error).message); });
+  useEffect(() => { run('messages'); }, []);
+  return <section className="admin-card">
+    <h2>Messages{list ? ` (${list.filter(note => !note.read).length} unread)` : ''}</h2>
+    {error && <p className="admin-error" role="alert">{error}</p>}
+    {!list ? <p role="status">Loading...</p> : list.length === 0 ? <p>No messages yet.</p> : <ul className="member-rows note-rows">{list.map(note => <li key={note.id} className={note.read ? 'read' : ''}>
+      <div><strong>{note.subject || 'Message'}</strong><small>{note.name} · <a href={`mailto:${note.email}`}>{note.email}</a> · {when(note.at)}</small><p>{note.message}</p></div>
+      <div className="member-row-actions"><a className="admin-button quiet" href={`mailto:${note.email}?subject=${encodeURIComponent(`Re: ${note.subject || 'Your message'}`)}`}>Reply by email</a><button type="button" className="admin-button quiet" onClick={() => run(`messages/${note.id}`, { method: 'PATCH' })}>{note.read ? 'Mark unread' : 'Mark read'}</button><button type="button" className="admin-button quiet danger" onClick={() => window.confirm('Delete this message?') && run(`messages/${note.id}`, { method: 'DELETE' })}>Delete</button></div>
+    </li>)}</ul>}
+  </section>;
+}
 interface MemberRow { id: string; name: string; email: string; created: number }
 // People who created an account on the site. A reset gives a temporary password to pass on to them.
 function Members({ expired }: { expired: (error: unknown) => boolean }) {

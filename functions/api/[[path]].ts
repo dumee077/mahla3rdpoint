@@ -187,10 +187,33 @@ async function dvWebhook({ request, env }: Context) {
 // ---- Member accounts ------------------------------------------------------
 // user:<id> holds the account; email:<address> points at the id. Emails are not verified,
 // so a member only ever sees bookings made while signed in (linked by userId), never by email match.
-interface Member { id: string; name: string; email: string; phone: string; salt: string; hash: string; version: number; created: number; updated: number }
+// Birth details only; the chart itself is calculated in the browser.
+interface BirthChart { id: string; name: string; date: string; time: string; place: string; lat: number; lon: number; zone: string; houses: 'placidus' | 'whole'; created: number }
+interface Member { id: string; name: string; email: string; phone: string; salt: string; hash: string; version: number; created: number; updated: number; charts?: BirthChart[] }
+// Classes Mahla offers. Members ask for a place; the joining link is shown only once Mahla accepts.
+interface Enrolment { userId: string; name: string; email: string; at: number; status: 'requested' | 'accepted' | 'declined' }
+interface Course { id: string; title: string; summary: string; when: string; price: string; link: string; open: boolean; created: number; enrolments: Enrolment[] }
+interface Note { id: string; userId: string; name: string; email: string; subject: string; message: string; at: number; read: boolean }
+const MAX_CHARTS = 20;
+async function readCourses(env: Env) { return ((await env.BOOKINGS.get('classes', 'json')) as Course[] | null) || []; }
+async function readInbox(env: Env) { return ((await env.BOOKINGS.get('inbox', 'json')) as Note[] | null) || []; }
+const memberCourses = (courses: Course[], id: string) => courses.filter(course => course.open || course.enrolments.some(entry => entry.userId === id)).map(course => {
+  const status = course.enrolments.find(entry => entry.userId === id)?.status || '';
+  return { id: course.id, title: course.title, summary: course.summary, when: course.when, price: course.price, open: course.open, status, link: status === 'accepted' ? course.link : '' };
+});
+function parseChart(data: Record<string, unknown>): Omit<BirthChart, 'id' | 'created'> | null {
+  const name = text(data.name, 60), date = text(data.date, 10), time = text(data.time, 5), place = text(data.place, 120), zone = text(data.zone, 60);
+  const lat = Number(data.lat), lon = Number(data.lon);
+  const [year, month, day] = date.split('-').map(Number);
+  const real = /^\d{4}-\d{2}-\d{2}$/.test(date) && year >= 1800 && new Date(Date.UTC(year, month - 1, day)).getUTCDate() === day && month >= 1 && month <= 12 && Date.UTC(year, month - 1, day) <= Date.now() + 86400000;
+  if (name.length < 1 || !real || !place || !(time === '' || /^([01]\d|2[0-3]):[0-5]\d$/.test(time))) return null;
+  if (!Number.isFinite(lat) || !Number.isFinite(lon) || Math.abs(lat) > 90 || Math.abs(lon) > 180 || !isTimezone(zone)) return null;
+  return { name, date, time, place, lat: Math.round(lat * 1000) / 1000, lon: Math.round(lon * 1000) / 1000, zone, houses: data.houses === 'whole' ? 'whole' : 'placidus' };
+}
 const MEMBER_COOKIE = 'mahla_member';
 const MEMBER_DAYS = 30;
 const publicMember = ({ id, name, email, phone, created }: Member) => ({ id, name, email, phone, created });
+const everything = async (env: Env, member: Member) => ({ user: publicMember(member), bookings: await memberBookings(env, member.id), charts: member.charts || [], classes: memberCourses(await readCourses(env), member.id) });
 const memberCookie = (token: string, maxAge: number) => `${MEMBER_COOKIE}=${token}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=${maxAge}`;
 const err = (status: number, code: string, error: string) => json({ error, code }, status);
 async function saveMember(env: Env, member: Member) {
@@ -220,6 +243,23 @@ async function memberBookings(env: Env, id: string) {
     // An unpaid booking whose payment window closed no longer holds its time.
     return { id: item.id, ref: item.ref, service: item.service, start: item.start, minutes: item.minutes, status: item.status === 'unpaid' && !open ? 'expired' : item.status, price: item.price || 0, paid: item.paid || 0, hold: item.hold || 0, payUrl };
   }));
+}
+// Deleting an account removes the sign-in, saved charts, class requests and messages.
+// Bookings stay with Mahla (they are appointments) but lose the link to the account.
+async function removeMember(env: Env, member: Member) {
+  for (const item of (await listBookings(env)).filter(entry => entry.userId === member.id)) {
+    const booking = (await env.BOOKINGS.get(`booking:${item.id}`, 'json')) as Booking | null;
+    if (booking) { delete booking.userId; await saveBooking(env, booking); }
+  }
+  const courses = await readCourses(env);
+  if (courses.some(course => course.enrolments.some(entry => entry.userId === member.id))) {
+    for (const course of courses) course.enrolments = course.enrolments.filter(entry => entry.userId !== member.id);
+    await env.BOOKINGS.put('classes', JSON.stringify(courses));
+  }
+  const inbox = await readInbox(env);
+  if (inbox.some(note => note.userId === member.id)) await env.BOOKINGS.put('inbox', JSON.stringify(inbox.filter(note => note.userId !== member.id)));
+  await env.BOOKINGS.delete(`email:${member.email}`);
+  await env.BOOKINGS.delete(`user:${member.id}`);
 }
 async function account(context: Context, parts: string[]) {
   const { request, env } = context;
@@ -261,7 +301,47 @@ async function account(context: Context, parts: string[]) {
 
   const member = await currentMember(context);
   if (!member) return json({ error: 'Please sign in.', code: 'auth' }, 401, signedOut);
-  if (parts[0] === 'me' && method === 'GET') return json({ user: publicMember(member), bookings: await memberBookings(env, member.id) });
+  if (parts[0] === 'me' && method === 'GET') return json(await everything(env, member));
+  if (parts[0] === 'charts') {
+    const charts = member.charts || [];
+    if (!parts[1] && method === 'POST') {
+      const data = await body(request);
+      const chart = data && parseChart(data);
+      if (!chart) return err(400, 'chart', 'Please check the birth details.');
+      if (charts.length >= MAX_CHARTS) return err(409, 'full', 'You have reached the number of charts you can save. Delete one to add another.');
+      member.charts = [{ ...chart, id: crypto.randomUUID(), created: Date.now() }, ...charts];
+      await saveMember(env, member);
+      return json({ ok: true, charts: member.charts }, 201);
+    }
+    if (parts[1] && method === 'DELETE') {
+      member.charts = charts.filter(chart => chart.id !== parts[1]);
+      await saveMember(env, member);
+      return json({ ok: true, charts: member.charts });
+    }
+  }
+  if (parts[0] === 'classes' && parts[1] && (parts[2] === 'join' || parts[2] === 'leave') && method === 'POST') {
+    const courses = await readCourses(env);
+    const course = courses.find(item => item.id === parts[1]);
+    if (!course) return err(404, 'missing', 'Not found.');
+    const existing = course.enrolments.find(entry => entry.userId === member.id);
+    if (parts[2] === 'join') {
+      if (!course.open && !existing) return err(409, 'closed', 'This class is not taking new requests.');
+      if (!existing) course.enrolments.push({ userId: member.id, name: member.name, email: member.email, at: Date.now(), status: 'requested' });
+    } else course.enrolments = course.enrolments.filter(entry => entry.userId !== member.id);
+    await env.BOOKINGS.put('classes', JSON.stringify(courses));
+    return json({ ok: true, classes: memberCourses(courses, member.id) });
+  }
+  if (parts[0] === 'messages' && method === 'POST') {
+    const data = await body(request);
+    const message = text(data?.message, 2000);
+    if (message.length < 10) return err(400, 'message', 'Please write a little more so Mahla can help.');
+    if (await limited(env, `note:${member.id}`, 5)) return err(429, 'rate', 'Too many messages. Please try again later.');
+    await bump(env, `note:${member.id}`, 3600);
+    const inbox = await readInbox(env);
+    inbox.unshift({ id: crypto.randomUUID(), userId: member.id, name: member.name, email: member.email, subject: text(data?.subject, 80), message, at: Date.now(), read: false });
+    await env.BOOKINGS.put('inbox', JSON.stringify(inbox.slice(0, 300)));
+    return json({ ok: true }, 201);
+  }
   if (parts[0] === 'profile' && method === 'PATCH') {
     const data = await body(request);
     if (!data) return err(400, 'invalid', 'Invalid request.');
@@ -279,12 +359,7 @@ async function account(context: Context, parts: string[]) {
     if (!safeEqual(await hashPassword(current, member.salt), member.hash)) { await bump(env, key, 900); return err(401, 'current', 'Your current password is not correct.'); }
     if (parts[0] === 'delete') {
       // Bookings stay with Mahla (they are appointments), but lose the link to the account.
-      for (const item of (await listBookings(env)).filter(entry => entry.userId === member.id)) {
-        const booking = (await env.BOOKINGS.get(`booking:${item.id}`, 'json')) as Booking | null;
-        if (booking) { delete booking.userId; await saveBooking(env, booking); }
-      }
-      await env.BOOKINGS.delete(`email:${member.email}`);
-      await env.BOOKINGS.delete(`user:${member.id}`);
+      await removeMember(env, member);
       return json({ ok: true }, 200, signedOut);
     }
     const next = typeof data?.next === 'string' ? data.next : '';
@@ -341,6 +416,49 @@ async function admin(context: Context, parts: string[]) {
       return json({ settings, payments: dvConfigured(env) });
     }
   }
+  if (parts[0] === 'classes') {
+    const courses = await readCourses(env);
+    const save = async () => { await env.BOOKINGS.put('classes', JSON.stringify(courses)); return json({ classes: courses }); };
+    if (!parts[1] && method === 'GET') return json({ classes: courses });
+    const data = method === 'POST' || method === 'PATCH' ? await body(request) : null;
+    const fields = (course: Course) => {
+      if (data!.title !== undefined) course.title = text(data!.title, 100);
+      if (data!.summary !== undefined) course.summary = text(data!.summary, 1000);
+      if (data!.when !== undefined) course.when = text(data!.when, 120);
+      if (data!.price !== undefined) course.price = text(data!.price, 60);
+      if (data!.link !== undefined) { const link = text(data!.link, 300); course.link = /^https:\/\//.test(link) ? link : ''; }
+      if (data!.open !== undefined) course.open = Boolean(data!.open);
+    };
+    if (!parts[1] && method === 'POST') {
+      if (!data || text(data.title, 100).length < 2) return fail(400, 'Please give the class a title.');
+      if (courses.length >= 50) return fail(409, 'Too many classes. Delete an old one first.');
+      const course: Course = { id: crypto.randomUUID(), title: '', summary: '', when: '', price: '', link: '', open: true, created: Date.now(), enrolments: [] };
+      fields(course); courses.unshift(course);
+      return save();
+    }
+    const course = courses.find(item => item.id === parts[1]);
+    if (!course) return fail(404, 'Class not found.');
+    if (!parts[2] && method === 'PATCH') { if (!data) return fail(400, 'Invalid request.'); fields(course); if (course.title.length < 2) return fail(400, 'Please give the class a title.'); return save(); }
+    if (!parts[2] && method === 'DELETE') { courses.splice(courses.indexOf(course), 1); return save(); }
+    if (parts[2] === 'enrolments' && parts[3] && method === 'PATCH') {
+      const entry = course.enrolments.find(item => item.userId === parts[3]);
+      if (!entry || !data || !['requested', 'accepted', 'declined'].includes(data.status as string)) return fail(400, 'Invalid request.');
+      entry.status = data.status as Enrolment['status'];
+      return save();
+    }
+    return fail(404, 'Not found.');
+  }
+  if (parts[0] === 'messages') {
+    let inbox = await readInbox(env);
+    if (!parts[1] && method === 'GET') return json({ messages: inbox });
+    const note = inbox.find(item => item.id === parts[1]);
+    if (!note) return fail(404, 'Message not found.');
+    if (method === 'PATCH') note.read = !note.read;
+    else if (method === 'DELETE') inbox = inbox.filter(item => item !== note);
+    else return fail(404, 'Not found.');
+    await env.BOOKINGS.put('inbox', JSON.stringify(inbox));
+    return json({ messages: inbox });
+  }
   if (parts[0] === 'members') {
     if (!parts[1] && method === 'GET') {
       const members: unknown[] = [];
@@ -362,12 +480,7 @@ async function admin(context: Context, parts: string[]) {
       return json({ ok: true, password: temporary });
     }
     if (!parts[2] && method === 'DELETE') {
-      for (const item of (await listBookings(env)).filter(entry => entry.userId === member.id)) {
-        const booking = (await env.BOOKINGS.get(`booking:${item.id}`, 'json')) as Booking | null;
-        if (booking) { delete booking.userId; await saveBooking(env, booking); }
-      }
-      await env.BOOKINGS.delete(`email:${member.email}`);
-      await env.BOOKINGS.delete(`user:${member.id}`);
+      await removeMember(env, member);
       return json({ ok: true });
     }
     return fail(404, 'Not found.');

@@ -56,6 +56,13 @@ Visitors can create an account at `/<locale>/sign-up/`, sign in at `/<locale>/si
 - A booking made while signed in is linked to the account. Emails are not verified, so bookings are never matched to an account by email alone.
 - There is no email sending, so there is no self-service password reset. The admin dashboard has a Members tab where Mahla can issue a temporary password or delete an account.
 
+## Member space features
+
+- **Birth charts** (`src/lib/astro.ts`, `src/components/birth-chart.tsx`): tropical zodiac, positions from `astronomy-engine`, Placidus houses with a whole-sign fallback near the poles, mean lunar node, five major aspects. Only the birth details are stored (`charts` on the account); the chart is calculated in the browser. The place search uses `static/data/cities.json`, built from GeoNames cities15000 (CC BY 4.0) with `node scripts/build-cities.mjs`.
+- **Classes**: Mahla adds classes in the admin dashboard (KV key `classes`). Members request a place; the joining link shows only after Mahla accepts.
+- **Support**: messages from members are kept under the KV key `inbox` and read in the admin dashboard. Replies go by email.
+- API: `/api/account/charts[/<id>]`, `/api/account/classes/<id>/{join,leave}`, `/api/account/messages`, `/api/admin/classes[...]`, `/api/admin/messages[/<id>]`.
+
 ## USDT payments (DV.net)
 
 When a session has a price (dashboard, Availability, "Prices and payment") and the three `DVNET_*` secrets are set, a booking is created as `unpaid`, the visitor is sent to the DV.net payment page, and the time is held for the payment window. DV.net then calls the webhook and the booking confirms itself once the full amount has arrived.

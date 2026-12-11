@@ -63,3 +63,82 @@
   .member-space .space-content{padding:22px 16px}
   .member-booking{grid-template-columns:1fr;padding:18px}
 }
+/* Birth charts */
+.chart-intro{font-size:15px;line-height:1.7;color:var(--muted);max-width:620px;margin-bottom:22px}
+.chart-list{list-style:none;padding:0;margin:0 0 22px;display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,290px),1fr));gap:12px}
+.chart-list button{display:flex;align-items:center;gap:14px;width:100%;text-align:start;background:#ffffffa8;border:1px solid #fff;border-radius:18px;padding:16px 18px;min-height:76px;transition:background var(--fast)}
+.chart-list button:hover{background:#fff}
+.chart-list button>span:first-child{font-size:26px;color:#9e83ad}
+.chart-list button>span:nth-child(2){display:flex;flex-direction:column;gap:3px;min-width:0;flex:1}
+.chart-list strong{font-family:var(--serif);font-size:22px;font-weight:500;overflow-wrap:anywhere}
+.chart-list small{font-size:12px;color:var(--muted);line-height:1.5}
+.chart-form{max-width:560px;background:#ffffffa8;border:1px solid #fff;border-radius:18px;padding:24px}
+.chart-form h2,.chart-view h2{font-family:var(--serif);font-size:30px;margin-bottom:16px}
+.auth-form select,.auth-form textarea{width:100%;background:#fff;border:1px solid #e0d7e6;border-radius:10px;padding:12px;font-size:16px;min-height:48px;font-family:inherit;color:inherit}
+.auth-form textarea{resize:vertical;line-height:1.6}
+.auth-form select:focus,.auth-form textarea:focus{outline:2px solid #9a83af;outline-offset:2px}
+.auth-form input:disabled{opacity:.45}
+.chart-row{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.chart-row label{min-width:0}
+.chart-hint{font-size:13px;line-height:1.6;color:var(--muted);margin-bottom:14px}
+.chart-form .checkbox-label{margin-bottom:14px}
+.chart-place{position:relative;margin-bottom:16px}
+.chart-place label{margin-bottom:6px!important}
+.chart-place ul{list-style:none;margin:0 0 8px;padding:6px;background:#fff;border:1px solid #e0d7e6;border-radius:12px;box-shadow:0 12px 30px #4d3f5c1f}
+.chart-place li button{display:block;width:100%;text-align:start;padding:11px 12px;border-radius:8px;font-size:15px;min-height:44px}
+.chart-place li button:hover,.chart-place li button:focus-visible{background:#ece6f1}
+.chart-place li small{color:var(--muted)}
+.chart-place>.text-button,.chart-manual>.text-button{font-size:13px;min-height:44px;text-decoration:underline;text-underline-offset:4px}
+.chart-manual{margin-bottom:16px}
+.chart-form-actions{display:flex;align-items:center;gap:18px}
+.chart-form-actions .pill{width:auto;flex:1}
+.chart-form-actions .text-button{min-height:44px;font-size:14px}
+.chart-back{font-size:13px;min-height:44px;margin-bottom:8px}
+.chart-view h2{font-size:clamp(30px,4vw,42px);margin-bottom:6px;overflow-wrap:anywhere}
+.chart-birth{font-size:14px;color:var(--muted);line-height:1.6;margin-bottom:22px}
+.chart-big3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-bottom:18px}
+.chart-big3>div{background:#ffffffa8;border:1px solid #fff;border-radius:18px;padding:16px 18px;display:flex;flex-direction:column;gap:6px;min-width:0}
+.chart-big3 strong{font-family:var(--serif);font-size:clamp(20px,2.6vw,30px);font-weight:500;line-height:1.15;overflow-wrap:anywhere}
+.chart-big3 strong.muted{color:#b9b7b0}
+.chart-big3 small{font-size:13px;color:var(--muted)}
+.chart-note{font-size:13px;line-height:1.7;color:var(--muted);max-width:720px;margin-block:10px 16px}
+.chart-layout{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:26px;align-items:start;margin-block:8px 10px}
+.chart-wheel{width:100%;height:auto;max-width:620px;justify-self:center;direction:ltr}
+.wheel-rim{fill:#fffdf8;stroke:#cfc4d8}
+.wheel-ring{fill:none;stroke:#cfc4d8}
+.wheel-sign{stroke:#fff;stroke-width:1}
+.wheel-sign.fire{fill:#f6dfd3}.wheel-sign.earth{fill:#e2ead9}.wheel-sign.air{fill:#f4ecc9}.wheel-sign.water{fill:#d9e5ef}
+.chart-wheel text{text-anchor:middle;dominant-baseline:central;fill:#3a3340;font-family:'Segoe UI Symbol','Noto Sans Symbols 2','Noto Sans Symbols','Apple Symbols','DejaVu Sans',sans-serif}
+.wheel-glyph{font-size:24px}
+.wheel-planet{font-size:27px}
+.wheel-house{font-size:12px;fill:#8a8290!important;font-family:var(--sans)!important}
+.wheel-axis{font-size:11px;font-weight:700;letter-spacing:.05em;font-family:var(--sans)!important}
+.wheel-tick{stroke:#b6abc0;stroke-width:1}
+.wheel-cusp{stroke:#cfc4d8;stroke-width:1}
+.wheel-angle{stroke:#3a3340;stroke-width:2}
+.wheel-lead{stroke:#8a8290;stroke-width:1}
+.chart-tables{min-width:0}
+.chart-tables h3{margin-block:4px 10px}
+.chart-tables table{width:100%;border-collapse:collapse;font-size:14px;margin-bottom:22px}
+.chart-tables th,.chart-tables td{text-align:start;padding:9px 6px;border-bottom:1px solid var(--line);font-weight:400;vertical-align:baseline}
+.chart-tables thead th{font-size:12px;color:var(--muted)}
+.chart-tables td:last-child:not(:nth-child(2)){text-align:end;font-variant-numeric:tabular-nums}
+.chart-tables abbr{text-decoration:none;color:#b0455a}
+.chart-glyph{display:inline-block;min-width:22px;font-family:'Segoe UI Symbol','Noto Sans Symbols 2','Noto Sans Symbols','Apple Symbols','DejaVu Sans',sans-serif;color:#6d5a7d}
+.chart-aspects{list-style:none;padding:0;margin:0 0 16px}
+.chart-aspects li{display:flex;align-items:center;gap:10px;font-size:14px;padding:8px 6px;border-bottom:1px solid var(--line)}
+.chart-aspects i{width:10px;height:10px;border-radius:50%;flex-shrink:0}
+.chart-aspects span{flex:1}
+.chart-aspects small{color:var(--muted);font-variant-numeric:tabular-nums}
+.chart-system{font-size:12px;color:var(--muted)}
+.chart-actions{display:flex;flex-wrap:wrap;align-items:center;gap:14px 24px;margin-top:8px}
+.chart-actions .text-button,.chart-actions .member-ask{font-size:13px}
+.chart-actions .text-button{min-height:44px;text-decoration:underline;text-underline-offset:4px}
+/* Classes and support */
+.member-classes ul{list-style:none;padding:0;margin:0;display:grid;gap:12px}
+.class-summary{color:var(--muted);white-space:pre-line;margin-top:8px!important}
+.member-booking-actions .pill{min-height:46px}
+.support-direct{background:#ffffffa8;border:1px solid #fff;border-radius:18px;padding:24px;gap:4px}
+.support-direct a{display:flex;align-items:center;min-height:44px;font-size:15px;text-decoration:underline;text-underline-offset:4px}
+@media(max-width:1100px){.chart-layout{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:760px){.chart-big3{gap:8px}.chart-big3>div{padding:12px}.chart-form{padding:18px}.chart-row{gap:10px}.wheel-glyph{font-size:27px}.wheel-planet{font-size:31px}.wheel-house{font-size:15px}.wheel-axis{font-size:14px}}

@@ -77,3 +77,12 @@
 .member-row-actions{display:flex;gap:8px}
 .member-temp{margin-top:8px;background:#f6e8cf;border-radius:10px;padding:10px 12px;font-size:14px;line-height:1.6}
 .member-temp code{font-size:16px;font-weight:600;user-select:all}
+.class-form{display:grid;gap:4px;max-width:640px;margin-block:10px 20px;width:100%}
+.class-form textarea{width:100%;font:inherit;padding:10px;border:1px solid #d8cde2;border-radius:10px}
+.class-rows>li{align-items:flex-start}
+.enrolments{list-style:none;padding:0;margin:4px 0 0;flex-basis:100%}
+.enrolments li{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 14px;padding:8px 0 8px 14px;border:0;border-left:2px solid #e6e1ea}
+.note-rows li{align-items:flex-start}
+.note-rows li.read{opacity:.6}
+.note-rows p{white-space:pre-wrap;margin-top:8px;font-size:15px;line-height:1.6;max-width:70ch}
+.member-row-actions{flex-wrap:wrap}

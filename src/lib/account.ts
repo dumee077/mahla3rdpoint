@@ -2,6 +2,8 @@ import type { Dictionary } from '@/content/en';
 
 export type Member = { id: string; name: string; email: string; phone: string; created: number };
 export type MemberBooking = { id: string; ref: string; service: string; start: number; minutes: number; status: 'unpaid' | 'pending' | 'confirmed' | 'cancelled' | 'completed' | 'expired'; price: number; paid: number; hold: number; payUrl: string };
+export type SavedChart = { id: string; name: string; date: string; time: string; place: string; lat: number; lon: number; zone: string; houses: 'placidus' | 'whole'; created: number };
+export type MemberClass = { id: string; title: string; summary: string; when: string; price: string; open: boolean; status: '' | 'requested' | 'accepted' | 'declined'; link: string };
 export class AccountError extends Error {
   code: string;
   constructor(code: string) { super(code); this.code = code; }
