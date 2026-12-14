@@ -1,5 +1,6 @@
 import type { HeadProps, PageProps } from 'gatsby';
-import type { ReactNode } from 'react';
+import { useEffect, type ReactNode } from 'react';
+import { useDictionary } from '@/lib/live-content';
 import { getDictionary, localArticles, localServices } from '@/lib/i18n';
 import { business, siteUrl } from '@/lib/config';
 import { pageSeo, pageTitle, pageUrl, siteName } from '@/lib/seo';
@@ -13,7 +14,15 @@ import { AboutPage, AcademyPage, ArticlePage, BookingPage, ChartPage, ContactPag
 type Context = { locale: string; route: string };
 
 export default function MarketingPage({ pageContext: { locale, route: path } }: PageProps<object, Context>) {
-  const d = getDictionary(locale);
+  const d = useDictionary(locale);
+  // Search titles and descriptions edited since the last build are applied here; the next build bakes them in.
+  useEffect(() => {
+    if (d === getDictionary(locale)) return;
+    const seo = pageSeo(path, locale, d);
+    if (!seo) return;
+    document.title = pageTitle(path, seo);
+    document.querySelector('meta[name="description"]')?.setAttribute('content', seo.description);
+  }, [d, locale, path]);
   const props = { locale, d };
   const service = localServices(d).find(item => path === `services/${item.slug}`);
   const article = localArticles(d).find(item => path === `journal/${item.slug}`);
@@ -36,7 +45,7 @@ export default function MarketingPage({ pageContext: { locale, route: path } }: 
     case 'privacy': content = <LegalPage {...props} kind="privacy"/>; break;
     case 'terms': content = <LegalPage {...props} kind="terms"/>; break;
   }
-  return <Layout locale={locale}>{content}</Layout>;
+  return <Layout locale={locale} d={d}>{content}</Layout>;
 }
 
 export function Head({ pageContext: { locale, route: path } }: HeadProps<object, Context>) {

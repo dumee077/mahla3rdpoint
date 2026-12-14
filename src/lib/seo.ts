@@ -27,8 +27,7 @@ export function pageTitle(path: string, seo: PageSeo) { return path ? `${seo.tit
 export function alternates(path: string) {
   return [...publishedLocales.map(item => ({ hrefLang: item.code, href: pageUrl(item.code, path) })), { hrefLang: 'x-default', href: pageUrl('en', path) }];
 }
-export function pageSeo(path: string, locale = 'en'): PageSeo | undefined {
-  const d = getDictionary(locale);
+export function pageSeo(path: string, locale = 'en', d = getDictionary(locale)): PageSeo | undefined {
   const base = { type: 'website' as const, index: !hidden.has(path), image: defaultOgImage };
   const service = localServices(d).find(item => path === `services/${item.slug}`);
   if (service) return { ...base, title: `${service.title}: ${service.description.replace(/\.$/, '')}`, description: clip(service.detail) };

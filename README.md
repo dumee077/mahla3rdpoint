@@ -63,6 +63,15 @@ Visitors can create an account at `/<locale>/sign-up/`, sign in at `/<locale>/si
 - **Support**: messages from members are kept under the KV key `inbox` and read in the admin dashboard. Replies go by email.
 - API: `/api/account/charts[/<id>]`, `/api/account/classes/<id>/{join,leave}`, `/api/account/messages`, `/api/admin/classes[...]`, `/api/admin/messages[/<id>]`.
 
+## Editing the site's text (Content tab)
+
+The admin dashboard has a Content tab where every piece of page text can be changed, per language.
+
+- Edits are stored in KV under `content` (language, then the text's path, for example `x.hero.title`) and served from `/api/content`.
+- Pages load the edits once per visit and show them over the built-in text, so a change appears within about a minute without a redeploy.
+- `npm run build` first runs `scripts/pull-content.mjs`, which writes the current edits into `src/content/overrides.ts`. From then on the edited text is part of the built pages, which is what search engines and link previews read.
+- Only text can be edited: link targets, images, layout and the journal category labels are fixed (`src/lib/content.ts`).
+
 ## USDT payments (DV.net)
 
 When a session has a price (dashboard, Availability, "Prices and payment") and the three `DVNET_*` secrets are set, a booking is created as `unpaid`, the visitor is sent to the DV.net payment page, and the time is held for the payment window. DV.net then calls the webhook and the booking confirms itself once the full amount has arrived.

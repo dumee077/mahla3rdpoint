@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
 import { BrandLogo } from '@/components/brand-logo';
+import { editablePath, flatten, type Overrides } from '@/lib/content';
+import { publishedLocales, rawDictionary } from '@/lib/i18n';
 import '../../styles/globals.css';
 import '../../styles/aura.css';
 import '../../styles/admin.css';
@@ -16,7 +18,7 @@ const filters = ['upcoming', 'pending', 'unpaid', 'confirmed', 'past', 'cancelle
 const statusLabel = (b: Booking, now: number) => (b.status === 'unpaid' ? ((b.hold || 0) > now ? 'awaiting payment' : 'payment expired') : b.status);
 type Filter = typeof filters[number];
 
-const tabs = ['bookings', 'availability', 'members', 'classes', 'messages'] as const;
+const tabs = ['bookings', 'availability', 'members', 'classes', 'messages', 'content'] as const;
 type Tab = typeof tabs[number];
 class Unauthorised extends Error {}
 async function api<T>(path: string, init?: RequestInit): Promise<T> {
@@ -36,18 +38,18 @@ export default function Admin() {
   const expired = useCallback((error: unknown) => { if (error instanceof Unauthorised) { setAuth('out'); return true; } return false; }, []);
 
   return <div className="admin">
-    <header className="admin-header"><a href="/en/" aria-label="Back to website"><BrandLogo/></a><span className="eyebrow">BOOKINGS ADMIN</span>{auth === 'in' && <button type="button" className="admin-button quiet" onClick={signOut}>Sign out</button>}</header>
+    <header className="admin-header"><a href="/en/" aria-label="Back to website"><BrandLogo/></a><span className="eyebrow">ADMIN</span>{auth === 'in' && <button type="button" className="admin-button quiet" onClick={signOut}>Sign out</button>}</header>
     <main className="admin-main">
       {auth === 'checking' && <p role="status">Loading...</p>}
       {auth === 'out' && <Login onDone={() => setAuth('in')}/>}
       {auth === 'in' && <>
         <nav className="admin-tabs" aria-label="Sections">{tabs.map(name => <button type="button" key={name} className={tab === name ? 'selected' : ''} aria-current={tab === name ? 'page' : undefined} onClick={() => setTab(name)}>{name[0].toUpperCase() + name.slice(1)}</button>)}</nav>
-        {tab === 'bookings' ? <Bookings expired={expired}/> : tab === 'availability' ? <Availability expired={expired}/> : tab === 'members' ? <Members expired={expired}/> : tab === 'classes' ? <Classes expired={expired}/> : <Messages expired={expired}/>}
+        {tab === 'bookings' ? <Bookings expired={expired}/> : tab === 'availability' ? <Availability expired={expired}/> : tab === 'members' ? <Members expired={expired}/> : tab === 'classes' ? <Classes expired={expired}/> : tab === 'messages' ? <Messages expired={expired}/> : <Content expired={expired}/>}
       </>}
     </main>
   </div>;
 }
-export function Head() { return <><html lang="en"/><title>Bookings admin | MAHLA</title><meta name="robots" content="noindex, nofollow"/></>; }
+export function Head() { return <><html lang="en"/><title>Admin | MAHLA</title><meta name="robots" content="noindex, nofollow"/></>; }
 
 function Login({ onDone }: { onDone: () => void }) {
   const [error, setError] = useState(''); const [busy, setBusy] = useState(false);
@@ -59,6 +61,76 @@ function Login({ onDone }: { onDone: () => void }) {
   return <form className="admin-card admin-login" onSubmit={submit}><h1>Sign in</h1><p>Enter the admin password to manage bookings.</p><label>Password<input name="password" type="password" autoComplete="current-password" required autoFocus/></label>{error && <p role="alert" className="form-error">{error}</p>}<button className="admin-button" disabled={busy}>{busy ? 'Signing in...' : 'Sign in'}</button></form>;
 }
 
+// Friendly names for the groups of text, in the order they are listed.
+const sectionNames: Record<string, string> = {
+  'x.hero': 'Home: top of page', 'x.stats': 'Home: numbers', 'x.intro': 'Home: introduction', manifesto: 'Home: manifesto', 'x.path': 'Home: the method', method: 'The method (steps)',
+  'x.aura': 'Home: sovereignty poster', sovereignty: 'Sovereignty', 'x.offer': 'Home: packages heading', work: 'Work with Mahla page', services: 'Packages (names and descriptions)',
+  about: 'About', 'x.video': 'Videos', journal: 'Journal', articles: 'Journal articles', threshold: 'Closing banner', 'x.teaser': 'Home: member space teaser',
+  booking: 'Booking page', contact: 'Contact page', academy: 'Academy page', 'x.academyArt': 'Academy artwork words', chart: 'Birth chart page', legal: 'Privacy and terms',
+  brand: 'Brand line', nav: 'Menu', 'x.navLinks': 'Header links', footer: 'Footer', ui: 'Buttons and small labels', 'x.signin': 'Sign-in page artwork', 'x.space': 'Member space',
+  'x.account': 'Member space: forms, charts, classes', seo: 'Search engine titles and descriptions', 'x.home': 'Other', 'x.signIn': 'Other', 'x.motion': 'Other', 'x.notFoundTitle': 'Other',
+};
+const sectionOf = (path: string) => { const parts = path.split('.'); const key = parts[0] === 'x' ? `x.${parts[1]}` : parts[0]; return sectionNames[key] || key; };
+const sectionOrder = [...new Set(Object.values(sectionNames))];
+// "method.steps.0.title" -> "steps › 1 › title"
+const fieldLabel = (path: string) => path.split('.').slice(path.startsWith('x.') ? 2 : 1).map(part => (/^\d+$/.test(part) ? String(Number(part) + 1) : part.replace(/([a-z])([A-Z])/g, '$1 $2').replace(/-/g, ' ').toLowerCase())).join(' › ') || path;
+
+// A simple editor for the words on the site: pick a language, find the text, change it, save.
+function Content({ expired }: { expired: (error: unknown) => boolean }) {
+  const [content, setContent] = useState<Overrides | null>(null);
+  const [locale, setLocale] = useState('en');
+  const [section, setSection] = useState(sectionOrder[0]);
+  const [query, setQuery] = useState('');
+  const [drafts, setDrafts] = useState<Record<string, string>>({});
+  const [busy, setBusy] = useState(''); const [error, setError] = useState(''); const [saved, setSaved] = useState('');
+  useEffect(() => { api<{ content: Overrides }>('content').then(data => setContent(data.content)).catch(e => { if (!expired(e)) setError((e as Error).message); }); }, [expired]);
+  const fields = useMemo(() => { const english = new Map(flatten(rawDictionary('en'))); return flatten(rawDictionary(locale)).filter(([path]) => editablePath(path)).map(([path, original]) => ({ path, original, english: english.get(path) || '', section: sectionOf(path) })); }, [locale]);
+  const edits = content?.[locale] || {};
+  const needle = query.trim().toLowerCase();
+  const shown = fields.filter(field => (needle.length >= 2 ? `${edits[field.path] ?? ''}\n${field.original}\n${field.english}`.toLowerCase().includes(needle) : field.section === section));
+  const rtl = publishedLocales.find(item => item.code === locale)?.direction === 'rtl';
+  const key = (path: string) => `${locale}:${path}`;
+  async function save(path: string, value: string | null) {
+    setBusy(path); setError(''); setSaved('');
+    try {
+      setContent((await api<{ content: Overrides }>('content', { method: 'PUT', body: JSON.stringify({ locale, path, value }) })).content);
+      setDrafts(current => { const next = { ...current }; delete next[key(path)]; return next; });
+      setSaved(path);
+    } catch (e) { if (!expired(e)) setError((e as Error).message); }
+    setBusy('');
+  }
+  const count = Object.keys(edits).length;
+  return <section className="admin-card content-editor">
+    <h2>Website text</h2>
+    <p>Change the words on the site. Pick a language, then choose a part of the site or search for the words you want to change. A saved change shows on the live site within about a minute. Layout, images and links are not edited here.</p>
+    <div className="content-controls">
+      <label>Language<select value={locale} onChange={event => { setLocale(event.target.value); setSaved(''); }}>{publishedLocales.map(item => <option key={item.code} value={item.code}>{item.name}</option>)}</select></label>
+      <label>Part of the site<select value={section} disabled={needle.length >= 2} onChange={event => setSection(event.target.value)}>{sectionOrder.map(name => <option key={name}>{name}</option>)}</select></label>
+      <label>Search all text<input type="search" value={query} onChange={event => setQuery(event.target.value)} placeholder="Type words you see on the page"/></label>
+    </div>
+    {error && <p className="admin-error" role="alert">{error}</p>}
+    {!content ? <p role="status">Loading...</p> : <>
+      <p className="content-count">{needle.length >= 2 ? `${shown.length} match${shown.length === 1 ? '' : 'es'}` : `${shown.length} pieces of text`} · {count} edited in this language</p>
+      <ul className="content-fields">{shown.slice(0, 80).map(field => {
+        const current = edits[field.path] ?? field.original, draft = drafts[key(field.path)] ?? current, changed = draft !== current, isEdited = field.path in edits;
+        return <li key={field.path} className={isEdited ? 'edited' : ''}>
+          <label><span>{needle.length >= 2 ? `${field.section} › ` : ''}{fieldLabel(field.path)}{isEdited && <em>edited</em>}</span>
+            <textarea dir={rtl ? 'rtl' : 'ltr'} lang={locale} rows={Math.min(10, Math.max(1, Math.ceil(draft.length / 70) + (draft.match(/\n/g) || []).length))} maxLength={6000} value={draft} onChange={event => { setDrafts({ ...drafts, [key(field.path)]: event.target.value }); setSaved(''); }}/></label>
+          {locale !== 'en' && <small className="content-ref">English: {field.english}</small>}
+          {isEdited && <small className="content-ref" dir={rtl ? 'rtl' : 'ltr'}>Original: {field.original}</small>}
+          <div className="member-row-actions">
+            <button type="button" className="admin-button" disabled={!changed || !draft.trim() || busy === field.path} onClick={() => save(field.path, draft)}>{busy === field.path ? 'Saving...' : 'Save'}</button>
+            {changed && <button type="button" className="admin-button quiet" onClick={() => setDrafts(current => { const next = { ...current }; delete next[key(field.path)]; return next; })}>Undo typing</button>}
+            {isEdited && <button type="button" className="admin-button quiet" disabled={busy === field.path} onClick={() => save(field.path, null)}>Reset to original</button>}
+            {saved === field.path && <span className="content-saved" role="status">Saved</span>}
+          </div>
+        </li>;
+      })}</ul>
+      {shown.length > 80 && <p>Showing the first 80. Type more of the text to narrow it down.</p>}
+      {shown.length === 0 && <p>No text matches. Try fewer words, or check the language.</p>}
+    </>}
+  </section>;
+}
 interface Enrolment { userId: string; name: string; email: string; at: number; status: 'requested' | 'accepted' | 'declined' }
 interface Course { id: string; title: string; summary: string; when: string; price: string; link: string; open: boolean; enrolments: Enrolment[] }
 // Classes shown in the member space. Members ask for a place; accepting them reveals the joining link.

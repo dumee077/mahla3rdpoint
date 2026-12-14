@@ -1,4 +1,6 @@
 import { services } from '../../src/content/services.ts';
+import { editablePath, flatten, type Overrides } from '../../src/lib/content.ts';
+import { publishedLocales, rawDictionary } from '../../src/lib/i18n.ts';
 import { bookableServices, defaultSettings, isPaidInFull, hashPassword, isTimezone, memberTokenId, newSalt, normaliseSettings, openSlots, PASSWORD_MIN, safeEqual, signMember, signSession, validEmail, verifyMember, verifySession, webhookSignature, type Busy, type Settings } from '../lib.ts';
 
 // Minimal shapes of the Cloudflare runtime objects this file uses.
@@ -384,6 +386,26 @@ async function account(context: Context, parts: string[]) {
   return err(404, 'missing', 'Not found.');
 }
 
+// ---- Editable page text ---------------------------------------------------
+// One KV entry holds every edit: locale -> dotted path -> text. Only paths that exist as text
+// in the site's built-in content can be saved.
+const textPaths = new Set(flatten(rawDictionary('en')).map(([path]) => path).filter(editablePath));
+async function readContent(env: Env): Promise<Overrides> { return ((await env.BOOKINGS.get('content', 'json')) as Overrides | null) || {}; }
+async function saveText(env: Env, data: Record<string, unknown> | null) {
+  const locale = text(data?.locale, 5), path = text(data?.path, 160);
+  if (!publishedLocales.some(item => item.code === locale) || !textPaths.has(path)) return fail(400, 'That text cannot be edited.');
+  const content = await readContent(env);
+  const edits = { ...(content[locale] || {}) };
+  // Line breaks are kept (some headings use them); other control characters are dropped.
+  const value = typeof data?.value === 'string' ? data.value.replace(/[\u0000-\u0009\u000b-\u001f]/g, '').replace(/\u2014/g, ', ').trim().slice(0, 6000) : '';
+  if (data?.value === null) delete edits[path];
+  else if (!value) return fail(400, 'Text cannot be empty. Use reset to go back to the original.');
+  else edits[path] = value;
+  if (Object.keys(edits).length) content[locale] = edits; else delete content[locale];
+  await env.BOOKINGS.put('content', JSON.stringify(content));
+  return json({ content });
+}
+
 async function login({ request, env }: Context) {
   if (!env.ADMIN_PASSWORD || !env.SESSION_SECRET) return fail(503, 'Admin access is not configured.');
   const ip = request.headers.get('CF-Connecting-IP') || 'unknown';
@@ -417,6 +439,10 @@ async function admin(context: Context, parts: string[]) {
       await env.BOOKINGS.put('settings', JSON.stringify(settings));
       return json({ settings, payments: dvConfigured(env) });
     }
+  }
+  if (parts[0] === 'content') {
+    if (method === 'GET') return json({ content: await readContent(env) });
+    if (method === 'PUT') return saveText(env, await body(request));
   }
   if (parts[0] === 'classes') {
     const courses = await readCourses(env);
@@ -525,6 +551,8 @@ export async function onRequest(context: Context): Promise<Response> {
     if (method !== 'GET' && !sameOrigin(request)) return fail(403, 'Cross-site request blocked.');
     if (parts[0] === 'admin') return admin(context, parts.slice(1));
     if (parts[0] === 'account') return account(context, parts.slice(1));
+    // Public: the edited text is what every visitor sees anyway. Cached briefly at the edge and in browsers.
+    if (parts[0] === 'content' && !parts[1] && method === 'GET') return json({ content: await readContent(env) }, 200, { 'Cache-Control': 'public, max-age=60' });
     if (parts[0] === 'booking' && parts[1] === 'slots' && method === 'GET') {
       const settings = await readSettings(env);
       const busy = await readBusy(env);

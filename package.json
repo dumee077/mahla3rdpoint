@@ -8,6 +8,7 @@
   },
   "scripts": {
     "develop": "gatsby develop",
+    "prebuild": "node scripts/pull-content.mjs",
     "build": "gatsby build",
     "serve": "gatsby serve",
     "clean": "gatsby clean",

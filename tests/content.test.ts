@@ -34,3 +34,22 @@ test('all pathway and article slugs are unique and prices are not fabricated', (
   assert.ok(services.every(service => service.price === null));
   assert.ok(articles.every(article => new URL(article.source).pathname.startsWith('/articles/')));
 });
+
+test('admin text edits apply only to real, editable text', async () => {
+  const { applyOverrides, editablePath, flatten } = await import('../src/lib/content.ts');
+  const { rawDictionary } = await import('../src/lib/i18n.ts');
+  const base = rawDictionary('en');
+  const edited = applyOverrides(base, { 'x.hero.title': 'New title', 'method.steps.1.title': 'Changed', 'nav.0.path': '/elsewhere', 'no.such.path': 'x', 'method.steps': 'not a text' });
+  assert.equal(edited.x.hero.title, 'New title');
+  assert.equal(edited.method.steps[1].title, 'Changed');
+  assert.equal(edited.nav[0].path, base.nav[0].path); // links cannot be changed
+  assert.ok(Array.isArray(edited.method.steps));
+  assert.notEqual(base.x.hero.title, 'New title'); // the original is untouched
+  assert.equal(applyOverrides(base, {}), base);
+  assert.equal(editablePath('x.path.title'), true);
+  assert.equal(editablePath('nav.2.path'), false);
+  assert.equal(editablePath('journal.categories.1'), false);
+  assert.equal(editablePath('articles.recognising-the-pattern.category'), false);
+  const paths = flatten(base).map(([path]) => path);
+  assert.ok(paths.includes('seo.home.0') && paths.includes('services.natal-map.title'));
+});

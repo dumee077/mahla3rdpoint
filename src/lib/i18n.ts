@@ -6,6 +6,8 @@ import { ar } from '../content/ar.ts';
 import { fr } from '../content/fr.ts';
 import { de } from '../content/de.ts';
 import { es } from '../content/es.ts';
+import { baked } from '../content/overrides.ts';
+import { applyOverrides } from './content.ts';
 export type TranslationStatus = 'missing' | 'draft' | 'machine-translated' | 'reviewed' | 'published';
 export type LocaleConfig = { code: string; name: string; direction: 'ltr' | 'rtl'; script: string; status: TranslationStatus; dictionary?: DeepPartial<Dictionary>; og: string; dates: string };
 export const locales: LocaleConfig[] = [
@@ -32,9 +34,16 @@ function mergeFallback<T>(fallback: T, translation?: DeepPartial<T>): T {
   return result;
 }
 const cache = new Map<string, Dictionary>();
-export function getDictionary(code: string): Dictionary {
+// The text as written in src/content, before any edits from the admin Content tab.
+export function rawDictionary(code: string): Dictionary {
   if (!cache.has(code)) cache.set(code, code === 'en' ? en : mergeFallback(en, getLocale(code)?.dictionary));
   return cache.get(code)!;
+}
+const edited = new Map<string, Dictionary>();
+// The text with the edits that were saved when the site was last built.
+export function getDictionary(code: string): Dictionary {
+  if (!edited.has(code)) edited.set(code, applyOverrides(rawDictionary(code), baked[getLocale(code) ? code : 'en']));
+  return edited.get(code)!;
 }
 export const dateLocale = (code: string) => getLocale(code)?.dates || 'en';
 // Services and articles with their text in the given language.
