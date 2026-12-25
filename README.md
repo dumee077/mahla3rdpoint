@@ -1,10 +1,12 @@
 # MAHLA | The Third Point
 
-> **Warning: the live site is ahead of this source.** On 2026-12-25 the redesigned
-> site was published from a prebuilt copy supplied without its source code, together
-> with the server code in `functions/`. Running `npm run deploy` from this source
-> would put the previous design back. Add the redesign's source here before the next
-> build from source.
+> **The live site is published from `site/`, not built from `src/`.** `site/` is the
+> finished redesign, supplied on 2026-12-25 as a prebuilt copy without source code.
+> `npm run deploy` publishes `site/` together with the server code in `functions/`.
+> `src/` is the previous design; `npm run deploy:source` would put it back, so do not
+> use it unless the redesign has been ported into `src/`. Changes to the pages are
+> made in `site/` directly. Text saved in the admin Content tab is listed from the
+> old wording and may not apply to the new pages.
 
 Gatsby 5 marketing site for https://mahla3rdpoint.com, hosted on Cloudflare Pages.
 

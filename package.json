@@ -14,7 +14,8 @@
     "clean": "gatsby clean",
     "typecheck": "tsc --noEmit",
     "test": "node --experimental-strip-types --test tests/*.test.ts",
-    "deploy": "npm run build && wrangler pages deploy --branch=main",
+    "deploy": "wrangler pages deploy site --branch=main",
+    "deploy:source": "npm run build && wrangler pages deploy public --branch=main",
     "preview": "npm run build && wrangler pages dev public"
   },
   "dependencies": {

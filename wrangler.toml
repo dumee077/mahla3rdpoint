@@ -1,6 +1,6 @@
 # Cloudflare Pages configuration for the mahla3rdpoint project.
 name = "mahla3rdpoint"
-pages_build_output_dir = "public"
+pages_build_output_dir = "site"
 compatibility_date = "2026-06-15"
 
 # Booking requests and availability settings.
